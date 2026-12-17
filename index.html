@@ -98,7 +98,7 @@ button.secondary{border:1px solid #59675b;background:linear-gradient(180deg,#303
 @media(max-width:620px){main{width:min(100% - 22px,560px);padding-top:20px}.hero{padding:22px 20px;min-height:150px}.panel{padding:18px}#game{padding:18px}.supply-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.supply-photo{height:clamp(118px,32vw,160px)}.hand{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.hand-card{min-height:132px;padding:12px}.hand-card strong{font-size:15px}}
 @media(max-width:350px){.supply-caption{padding:9px}.supply-caption div{font-size:11px}.confirm-box{padding:19px}}
 
-</style>
+/* Чат комнаты */\n#chatPanel{margin-top:14px}#chatForm button{flex-shrink:0}#chatMessages:empty:before{content:'Пока сообщений нет. Начни разговор!';color:#9da99a;font:13px system-ui;padding:12px}\n</style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./config.js"></script><script src="./supplies.js"></script>
 </head>
 <body><main>
@@ -250,6 +250,37 @@ $('confirmReveal').onclick=async()=>{
  catch(e){msg('Не удалось раскрыть карту: '+e.message,true)}
  finally{$('confirmReveal').disabled=false}
 };
+
+async function loadChat(){
+ if(!db||!roomCode||!myPlayer||!myToken)return;
+ const r=await db.rpc('get_6767_chat',{p_code:roomCode,p_player_id:myPlayer.id,p_token:myToken});
+ if(r.error){msg('Чат недоступен: '+r.error.message,true);return}
+ const rows=Array.isArray(r.data)?r.data:[];const signature=JSON.stringify(rows);
+ if(signature===lastChatSignature)return;lastChatSignature=signature;
+ const box=$('chatMessages'),nearBottom=box.scrollHeight-box.scrollTop-box.clientHeight<70;box.replaceChildren();
+ rows.forEach(m=>{
+  const item=document.createElement('div');item.style.cssText='padding:9px 11px;border:1px solid #3b493f;border-radius:8px;background:#111914;font:13px/1.45 system-ui';
+  const who=document.createElement('b');who.textContent=m.player_name+' · ';who.style.color='#e4bd78';
+  const when=document.createElement('small');when.textContent=new Date(m.created_at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});when.style.color='#8f9b8e';
+  const body=document.createElement('div');body.textContent=m.message;body.style.cssText='margin-top:4px;color:#e1e4d9;overflow-wrap:anywhere';
+  item.append(who,when,body);box.append(item);
+ });
+ if(nearBottom)box.scrollTop=box.scrollHeight;
+}
+function startChatPolling(){
+ $('chatPanel').classList.remove('hidden');
+ if(chatTimer)clearInterval(chatTimer);
+ loadChat();chatTimer=setInterval(loadChat,2500);
+}
+$('chatForm').addEventListener('submit',async e=>{
+ e.preventDefault();const input=$('chatInput'),message=input.value.trim();
+ if(!message||!myPlayer)return;
+ const send=e.submitter; if(send)send.disabled=true;
+ try{const r=await db.rpc('send_6767_chat',{p_code:roomCode,p_player_id:myPlayer.id,p_token:myToken,p_message:message});if(r.error)throw r.error;input.value='';lastChatSignature='';await loadChat()}
+ catch(err){msg('Не удалось отправить сообщение: '+err.message,true)}
+ finally{if(send)send.disabled=false}
+});
+
 $('startGame').onclick=startGame;$('gameAction').onclick=handleGameAction;
 const cfg=window.GAME_CONFIG||{};if(cfg.supabaseUrl&&cfg.supabaseAnonKey&&window.supabase)db=window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
 async function createRoom(){
