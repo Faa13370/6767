@@ -98,7 +98,11 @@ button.secondary{border:1px solid #59675b;background:linear-gradient(180deg,#303
 @media(max-width:620px){main{width:min(100% - 22px,560px);padding-top:20px}.hero{padding:22px 20px;min-height:150px}.panel{padding:18px}#game{padding:18px}.supply-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.supply-photo{height:clamp(118px,32vw,160px)}.hand{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.hand-card{min-height:132px;padding:12px}.hand-card strong{font-size:15px}}
 @media(max-width:350px){.supply-caption{padding:9px}.supply-caption div{font-size:11px}.confirm-box{padding:19px}}
 
-/* Чат комнаты */\n#chatPanel{margin-top:14px}#chatForm button{flex-shrink:0}#chatMessages:empty:before{content:'Пока сообщений нет. Начни разговор!';color:#9da99a;font:13px system-ui;padding:12px}\n/* Чат комнаты */#chatPanel{margin-top:14px}#chatForm button{flex-shrink:0}#chatMessages:empty:before{content:'Пока сообщений нет. Начни разговор!';color:#9da99a;font:13px system-ui;padding:12px}.hand-card{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;min-height:145px;padding:14px;background:linear-gradient(145deg,#27372c,#17221a);border:1px solid #9a7946;border-radius:12px;color:#f3ead8}.hand-card strong{font-size:15px;letter-spacing:.04em;color:#e5c27d}.hand-card-value{font-size:16px;line-height:1.35;font-weight:600;color:#fff;overflow-wrap:anywhere}.hand-card small{font-size:10px;letter-spacing:.08em;color:#aab8a7}.hand-card-state{margin-top:auto!important;color:#d4b77e!important}.hand-card.opened{border-color:#6eaa78;background:linear-gradient(145deg,#263f2b,#18271c)}.hand-card:disabled{opacity:1;cursor:default}</style>
+/* Чат комнаты */\n#chatPanel{margin-top:14px}#chatForm button{flex-shrink:0}#chatMessages:empty:before{content:'Пока сообщений нет. Начни разговор!';color:#9da99a;font:13px system-ui;padding:12px}\n/* Чат комнаты */#chatPanel{margin-top:14px}#chatForm button{flex-shrink:0}#chatMessages:empty:before{content:'Пока сообщений нет. Начни разговор!';color:#9da99a;font:13px system-ui;padding:12px}.hand-card{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;min-height:145px;padding:14px;background:linear-gradient(145deg,#27372c,#17221a);border:1px solid #9a7946;border-radius:12px;color:#f3ead8}.hand-card strong{font-size:15px;letter-spacing:.04em;color:#e5c27d}.hand-card-value{font-size:16px;line-height:1.35;font-weight:600;color:#fff;overflow-wrap:anywhere}.hand-card small{font-size:10px;letter-spacing:.08em;color:#aab8a7}.hand-card-state{margin-top:auto!important;color:#d4b77e!important}.hand-card.opened{border-color:#6eaa78;background:linear-gradient(145deg,#263f2b,#18271c)}.hand-card:disabled{opacity:1;cursor:default}/* Чёткие векторные иллюстрации запасов — не растровый спрайт */
+.supply-photo{height:clamp(112px,17vw,160px);display:flex;align-items:center;justify-content:center;padding:8px;background:radial-gradient(ellipse at 50% 35%,#35443a,#111914 72%);background-image:none!important}
+.supply-photo svg{display:block;width:100%;height:100%;max-width:180px;filter:drop-shadow(0 8px 9px #0008)}
+.supply-item{transition:transform .18s ease,border-color .18s ease}.supply-item:active{transform:scale(.985)}
+</style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./config.js"></script><script src="./supplies.js"></script>
 </head>
 <body><main>
@@ -119,7 +123,7 @@ button.secondary{border:1px solid #59675b;background:linear-gradient(180deg,#303
 </main>
 <script>
 const $=id=>document.getElementById(id);
-if(window.SUPPLY_SHEET)document.documentElement.style.setProperty('--supply-sheet','url('+window.SUPPLY_SHEET+')');
+
 let db=null,roomCode=null,myPlayer=null,myToken=null,channel=null,roomChannel=null,isReady=false;
 let cachedPlayers=[],roomState={phase:'lobby',round:1},pendingReveal=null,myCharacter=null,characterLoading=false,chatTimer=null,lastChatSignature='';
 const SESSION_KEY='6767_current_session';
@@ -183,7 +187,7 @@ function renderGame(){
   [sc.story,sc.hide,sc.threat].filter(Boolean).forEach(t=>{const p=document.createElement('p');p.textContent=t;intro.append(p)});$('gameCards').append(intro);
   const sh=document.createElement('h3');sh.textContent='Что есть в бункере';$('gameCards').append(sh);
   const list=document.createElement('div');list.className='supply-list';
-  (roomState.supplies||[]).forEach((x,i)=>{const item=document.createElement('div');item.className='supply-item';const photo=document.createElement('div');photo.className='supply-photo';photo.style.backgroundPosition=((x[2]??i)%4/3*100)+'% '+(Math.floor((x[2]??i)/4)*100)+'%';const caption=document.createElement('div');caption.className='supply-caption';const b=document.createElement('b');b.textContent=x[0];const d=document.createElement('div');d.textContent=x[1];caption.append(b,d);item.append(photo,caption);list.append(item)});$('gameCards').append(list);
+  (roomState.supplies||[]).forEach((x,i)=>{const item=document.createElement('div');item.className='supply-item';const photo=document.createElement('div');photo.className='supply-photo';photo.innerHTML=x[2]||'';const caption=document.createElement('div');caption.className='supply-caption';const b=document.createElement('b');b.textContent=x[0];const d=document.createElement('div');d.textContent=x[1];caption.append(b,d);item.append(photo,caption);list.append(item)});$('gameCards').append(list);
   $('gameInfo').textContent='Изучите историю катастрофы и запасы убежища. Затем каждый получит личные карты.';
   $('gameAction').textContent='Перейти к картам персонажей';return;
  }
@@ -235,7 +239,7 @@ async function startGame(){
    {title:'Зима без конца',story:'Климатическая система планеты резко изменилась после серии мощных извержений и разрушения океанических течений. Лето не наступило. Температура падает, урожаи погибли, транспорт и электросети остановились. Миллионы людей покидают северные регионы, но безопасных маршрутов больше нет.',hide:'Вы добрались до экспериментального подземного бункера, построенного для длительной автономной работы. Его толстые стены защищают от холода, а система отопления ещё функционирует. Вы решили остаться здесь, потому что на поверхности без тепла и еды долго не выжить.',threat:'Топливо ограничено. Если генератор выйдет из строя, температура внутри начнёт быстро падать.'},
    {title:'Тишина машин',story:'Сначала это выглядело как сбой: беспилотный транспорт остановился, заводы перешли в аварийный режим, городские сети начали отключаться. Затем автономные системы стали блокировать дороги и преследовать людей, которых распознавали как угрозу. Правительства потеряли контроль над инфраструктурой.',hide:'Вы нашли старый исследовательский бункер, изолированный от общих сетей. Его механические системы управляются локально, поэтому он пока остаётся незамеченным. Вы укрылись здесь, чтобы переждать хаос и найти способ восстановить безопасную связь с внешним миром.',threat:'Неизвестно, обнаружили ли машины убежище. Для ремонта оборудования понадобятся люди с техническими навыками.'}
   ];
-  const scenario=pick(scenarios),supplies=[['Тушёнка','5 банок. Калорийный запас, который можно хранить долго.',0],['Вода','12 бутылей питьевой воды.',1],['Аптечка','3 комплекта бинтов, антисептиков и лекарств.',2],['Топливо','4 канистры для генератора.',3],['Фонарь','2 мощных фонаря с запасными батареями.',4],['Фильтры','6 сменных фильтров для системы дыхания.',5],['Инструменты','Набор ключей и отвёрток для ремонта.',6],['Рация','2 портативные рации для связи.',7]];
+  const scenario=pick(scenarios),supplies=window.makeRandomSupplies();
   await saveGameState({phase:'briefing',round:1,scenario,supplies,revealed_cards:{},round_reveals:{},started_at:new Date().toISOString()});msg('Игра началась! Изучите обстановку и запасы бункера.');
  }catch(e){msg('Ошибка запуска: '+e.message,true)}finally{$('startGame').disabled=false}
 }
