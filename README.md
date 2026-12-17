@@ -19,3 +19,7 @@
 
 ## База данных
 SQL-схема находится в [supabase/schema.sql](supabase/schema.sql). Она отражает структуру проекта Supabase.
+
+
+## Current prototype
+The online lobby supports room creation, joining, ready status, and a first playable flow: the host starts a game, random character cards are assigned, and the host reveals them one by one before discussion. Voting and later rounds are still being built.
