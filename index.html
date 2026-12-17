@@ -50,6 +50,54 @@ button:active{transform:translateY(1px)}
 .confirm-box p{font:14px/1.6 system-ui;color:#c3c6bb;margin:0 0 18px}
 .confirm-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}.confirm-actions button{margin:0}
 @media(max-width:380px){.supply-list{gap:8px}.supply-photo{height:112px}.hand-card{min-height:126px;padding:11px}}
+
+/* 6767 redesigned bunker interface */
+:root{color-scheme:dark;--muted:#a6afa5;--accent:#d5a85e;--line:#39443b}
+*{box-sizing:border-box}html{background:#090d0b}
+body{margin:0;min-height:100vh;color:#e9e7dc;background:radial-gradient(ellipse at 50% -18%,#465044 0,#202921 28%,#101613 62%,#090c0b 100%);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:0}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.12;background:repeating-linear-gradient(0deg,transparent 0 3px,#c7c7aa08 4px);z-index:0}
+main{position:relative;z-index:1;width:min(100% - 32px,900px);margin:auto;padding:30px 0 max(42px,env(safe-area-inset-bottom))}
+.brand{display:flex;align-items:center;gap:10px;font:700 10px system-ui;letter-spacing:.22em;color:#d9b879;text-transform:uppercase}
+.brand:before{content:"";width:9px;height:9px;background:#d5a85e;box-shadow:0 0 14px #d5a85e88;transform:rotate(45deg)}
+.hero{position:relative;margin:18px 0 24px;padding:27px 30px 24px;min-height:174px;overflow:hidden;border:1px solid #59634f;border-radius:12px;background:linear-gradient(110deg,#17211ddd,#111713ed);box-shadow:0 24px 70px #0008,inset 0 1px #ffffff12}
+.hero:before{content:"";position:absolute;right:26px;top:20px;width:116px;height:116px;border:1px solid #a68a5644;border-radius:50%;box-shadow:0 0 0 12px #a68a560a,0 0 0 26px #a68a5608}
+.hero:after{content:"УБЕЖИЩЕ № 6767  /  СЕКТОР ЗАКРЫТ";display:block;margin-top:14px;color:#a8ad9e;font:700 9px system-ui;letter-spacing:.2em}
+.hero h1{position:relative;margin:0;color:#f0e5ce;font:900 clamp(68px,13vw,104px)/.88 system-ui;letter-spacing:-.09em;text-shadow:0 5px 25px #0009}
+.hero p{position:relative;margin:13px 0 0;color:#c5c6b8;font:500 14px system-ui;letter-spacing:.2em;text-transform:uppercase}
+.panel{margin:14px 0;padding:24px;border:1px solid #3b473e;border-radius:12px;background:linear-gradient(145deg,#1b231ff2,#121815f5);box-shadow:0 14px 38px #0005,inset 0 1px #ffffff08}
+.panel h2{margin:0 0 17px;padding-bottom:13px;border-bottom:1px solid #3c493f;color:#eee6d6;font:750 17px system-ui}
+.field{width:100%;margin:9px 0;padding:15px 16px;border:1px solid #465348;border-radius:8px;background:#0d1310;color:#f5f1e7;font:15px system-ui;outline:none}
+.field::placeholder{color:#7e887d}.field:focus{border-color:#d5a85e;box-shadow:0 0 0 3px #d5a85e20}
+button{min-height:48px;margin-top:8px;padding:13px 17px;border:1px solid #e6c27f;border-radius:8px;background:linear-gradient(180deg,#e4bd78,#c18e49);color:#21190e;font:750 13px system-ui;letter-spacing:.045em;cursor:pointer;box-shadow:0 5px 16px #0004,inset 0 1px #fff6}
+button:hover{filter:brightness(1.08)}button:active{transform:translateY(1px)}button:disabled{opacity:.5;cursor:wait}
+button.secondary{border:1px solid #59675b;background:linear-gradient(180deg,#303b33,#202a24);color:#e8e5d9;box-shadow:inset 0 1px #ffffff0b}
+.note{color:#aab2a7;font:13px/1.6 system-ui}.error{color:#ff9990}
+.pill{display:inline-flex;padding:7px 11px;border:1px solid #64715e;border-radius:6px;background:#0d1510;color:#dfc28c;font:700 10px system-ui;letter-spacing:.12em;text-transform:uppercase}
+.code{margin:8px 0 20px;padding:20px 10px;border:1px dashed #7a704f;border-radius:8px;background:#0c130f;color:#e7bf78;font:850 clamp(34px,8vw,48px)/1 system-ui;letter-spacing:.24em}
+.player,.other-card{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0;padding:14px 15px;border:1px solid #3b493f;border-radius:8px;background:linear-gradient(100deg,#111914,#18211b);font:14px system-ui}
+.other-card{display:block}.status{color:#d8b46f;font:700 11px system-ui;white-space:nowrap}
+#game{padding:24px}#gameTitle{margin-top:16px;font-size:clamp(21px,5vw,27px)}#gameInfo{margin:0 0 18px;color:#b8c0b5;font:14px/1.65 system-ui}
+.story{margin:12px 0 22px;padding:22px;border:1px solid #59664f;border-radius:10px;background:linear-gradient(140deg,#252f28,#121a16);color:#d9d8ca;font:15px/1.8 Georgia,serif;box-shadow:inset 0 0 50px #0004}
+.story h3{margin:0 0 14px;color:#e7c17c;font:750 19px/1.35 system-ui}.story p{margin:12px 0}
+#gameCards>h3{margin:25px 0 12px;color:#e4c17e;font:750 12px system-ui;letter-spacing:.12em;text-transform:uppercase}
+.supply-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.supply-item{overflow:hidden;border:1px solid #4a574b;border-radius:9px;background:#131a16;box-shadow:0 8px 22px #0005}
+.supply-photo{height:clamp(105px,15vw,150px);background-image:var(--supply-sheet);background-size:400% 200%;background-repeat:no-repeat;border-bottom:1px solid #455044}
+.supply-caption{padding:11px 12px 13px}.supply-caption b{display:block;margin-bottom:6px;color:#e6c17f;font:750 12px system-ui;letter-spacing:.05em;text-transform:uppercase}.supply-caption div{color:#bfc7bb;font:12px/1.45 system-ui}
+.hand{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.hand-card{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:14px;min-height:150px;margin:0;padding:15px;text-align:left;border:1px solid #66715d;border-radius:9px;background:linear-gradient(145deg,#29362d,#141d18);color:#f0eadc;box-shadow:0 8px 20px #0005}
+.hand-card:before{content:"ДОСЬЕ / 6767";color:#a6ae9f;font:700 9px system-ui;letter-spacing:.15em}
+.hand-card small{color:#d8b875;font:750 9px system-ui;letter-spacing:.1em}.hand-card strong{color:#f1e9d8;font:750 16px/1.25 system-ui}
+.hand-card.opened{border-color:#d5a85e;background:linear-gradient(145deg,#354632,#17231a)}.hand-card:disabled{opacity:1}
+.other-card b{display:block;margin-bottom:8px;color:#e4bd78;font:750 14px system-ui}.other-card div{padding:5px 0;border-top:1px solid #ffffff0b;color:#d1d6ca;font:13px/1.5 system-ui}
+.confirm-backdrop{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:20px;background:#030605d9;backdrop-filter:blur(8px)}
+.confirm-box{width:min(100%,410px);padding:25px;border:1px solid #8a7956;border-radius:12px;background:linear-gradient(145deg,#27332a,#111914);box-shadow:0 24px 90px #000c;color:#eee8d8}
+.confirm-box h3{margin:0 0 12px;color:#e6c17e;font:750 20px system-ui}.confirm-box p{margin:0 0 18px;color:#c4cbbf;font:14px/1.6 system-ui}
+.confirm-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}.confirm-actions button{margin:0}#gameAction{width:100%;margin-top:22px}#message{margin:14px 4px}.hidden{display:none!important}
+@media(min-width:700px){#start,#join{display:inline-block;vertical-align:top;width:calc(50% - 9px);min-height:230px}#start{margin-right:12px}}
+@media(max-width:620px){main{width:min(100% - 22px,560px);padding-top:20px}.hero{padding:22px 20px;min-height:150px}.panel{padding:18px}#game{padding:18px}.supply-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.supply-photo{height:clamp(118px,32vw,160px)}.hand{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.hand-card{min-height:132px;padding:12px}.hand-card strong{font-size:15px}}
+@media(max-width:350px){.supply-caption{padding:9px}.supply-caption div{font-size:11px}.confirm-box{padding:19px}}
+
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./config.js"></script><script src="./supplies.js"></script>
 </head>
