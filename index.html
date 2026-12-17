@@ -98,7 +98,7 @@ button.secondary{border:1px solid #59675b;background:linear-gradient(180deg,#303
 @media(max-width:620px){main{width:min(100% - 22px,560px);padding-top:20px}.hero{padding:22px 20px;min-height:150px}.panel{padding:18px}#game{padding:18px}.supply-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.supply-photo{height:clamp(118px,32vw,160px)}.hand{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.hand-card{min-height:132px;padding:12px}.hand-card strong{font-size:15px}}
 @media(max-width:350px){.supply-caption{padding:9px}.supply-caption div{font-size:11px}.confirm-box{padding:19px}}
 
-/* Чат комнаты */\n#chatPanel{margin-top:14px}#chatForm button{flex-shrink:0}#chatMessages:empty:before{content:'Пока сообщений нет. Начни разговор!';color:#9da99a;font:13px system-ui;padding:12px}\n</style>
+/* Чат комнаты */\n#chatPanel{margin-top:14px}#chatForm button{flex-shrink:0}#chatMessages:empty:before{content:'Пока сообщений нет. Начни разговор!';color:#9da99a;font:13px system-ui;padding:12px}\n/* Чат комнаты */#chatPanel{margin-top:14px}#chatForm button{flex-shrink:0}#chatMessages:empty:before{content:'Пока сообщений нет. Начни разговор!';color:#9da99a;font:13px system-ui;padding:12px}</style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./config.js"></script><script src="./supplies.js"></script>
 </head>
 <body><main>
@@ -115,13 +115,13 @@ button.secondary{border:1px solid #59675b;background:linear-gradient(180deg,#303
 <div class="pill" id="connection">Подключение…</div><h2>Комната</h2><div class="code" id="code"></div>
 <h2>Игроки</h2><div id="players"></div><button id="ready">Я готов</button><button id="startGame" class="secondary">Начать игру (ведущий)</button><button class="secondary" id="copy">Скопировать код</button><button class="secondary" id="leave">Выйти из комнаты</button>
 <p class="note" id="roomNote"></p>
-</section><section class="panel hidden" id="game"><div class="pill" id="phasePill">Игра</div><h2 id="gameTitle">Карточки игроков</h2><p class="note" id="gameInfo"></p><div id="gameCards"></div><button id="gameAction">Открыть следующую карточку</button></section><div class="confirm-backdrop hidden" id="revealConfirm" role="dialog" aria-modal="true" aria-labelledby="confirmTitle"><div class="confirm-box"><h3 id="confirmTitle">Открыть карту?</h3><p id="confirmText">Вы хотите открыть эту карту всем игрокам?</p><div class="confirm-actions"><button class="secondary" id="cancelReveal">Отмена</button><button id="confirmReveal">Открыть карту</button></div></div></div><p class="note" id="message" role="status" aria-live="polite"></p>
+</section><section class="panel hidden" id="game"><div class="pill" id="phasePill">Игра</div><h2 id="gameTitle">Карточки игроков</h2><p class="note" id="gameInfo"></p><div id="gameCards"></div><button id="gameAction">Открыть следующую карточку</button></section><section class="panel hidden" id="chatPanel"><h2>Общий чат комнаты</h2><div id="chatMessages" aria-live="polite" style="max-height:280px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:12px"></div><form id="chatForm" style="display:flex;gap:8px;align-items:center"><input class="field" id="chatInput" maxlength="500" placeholder="Написать сообщение…" style="margin:0;min-width:0;flex:1"><button type="submit" style="width:auto;margin:0;white-space:nowrap">Отправить</button></form><p class="note">Сообщения видны всем участникам комнаты. Максимум 500 символов.</p></section><div class="confirm-backdrop hidden" id="revealConfirm" role="dialog" aria-modal="true" aria-labelledby="confirmTitle"><div class="confirm-box"><h3 id="confirmTitle">Открыть карту?</h3><p id="confirmText">Вы хотите открыть эту карту всем игрокам?</p><div class="confirm-actions"><button class="secondary" id="cancelReveal">Отмена</button><button id="confirmReveal">Открыть карту</button></div></div></div><p class="note" id="message" role="status" aria-live="polite"></p>
 </main>
 <script>
 const $=id=>document.getElementById(id);
 if(window.SUPPLY_SHEET)document.documentElement.style.setProperty('--supply-sheet','url('+window.SUPPLY_SHEET+')');
 let db=null,roomCode=null,myPlayer=null,myToken=null,channel=null,roomChannel=null,isReady=false;
-let cachedPlayers=[],roomState={phase:'lobby',round:1},pendingReveal=null,myCharacter=null,characterLoading=false;
+let cachedPlayers=[],roomState={phase:'lobby',round:1},pendingReveal=null,myCharacter=null,characterLoading=false,chatTimer=null,lastChatSignature='';
 const SESSION_KEY='6767_current_session';
 const labels={profession:'Профессия',age:'Возраст',health:'Здоровье',hobby:'Хобби',baggage:'Багаж',phobia:'Фобия',trait:'Особенность',secret:'Секретный факт'};
 const pools={profession:['Врач','Инженер-электрик','Повар','Учитель','Программист','Механик','Спасатель','Фермер','Ветеринар','Строитель'],hobby:['Рыбалка','Шахматы','Садоводство','Ремонт техники','Готовка','Туризм','Рисование','Спорт'],health:['Отличное','Хорошее','Есть хроническое заболевание','Нуждается в лекарствах'],baggage:['Аптечка','Набор инструментов','Запас еды на неделю','Фильтр для воды','Радиоприёмник'],phobia:['Высота','Темнота','Замкнутое пространство','Насекомые','Вода'],trait:['Спокойный и рассудительный','Лидерские качества','Быстро учится','Хорошо ладит с людьми'],secret:['Знает основы первой помощи','Скрывает важный навык выживания','Умеет чинить сложные механизмы']};
@@ -136,7 +136,7 @@ function showLobby(code){roomCode=code;$('start').classList.add('hidden');$('joi
 function showGame(){ $('lobby').classList.add('hidden'); $('game').classList.remove('hidden');}
 async function refreshPlayers(){
  if(!db||!roomCode)return;
- const {data,error}=await db.from('players').select('id,name,is_host,is_ready,is_eliminated,vote_for,joined_at').eq('room_code',roomCode).order('joined_at');
+ const {data,error}=await db.from('players').select('id,name,is_host,is_ready,is_eliminated,vote_for,vote_skipped,joined_at').eq('room_code',roomCode).order('joined_at');
  if(error){msg('Не удалось загрузить игроков: '+error.message,true);return}
  cachedPlayers=data||[];const me=cachedPlayers.find(p=>p.id===myPlayer?.id);if(me){isReady=me.is_ready;myPlayer={...myPlayer,is_host:me.is_host,is_ready:me.is_ready}};
  renderPlayers(cachedPlayers);
@@ -151,7 +151,7 @@ function renderPlayers(rows){
 async function loadGameState(){const r=await db.from('rooms').select('game_state').eq('code',roomCode).maybeSingle();if(r.error)throw r.error;if(r.data){roomState=r.data.game_state||{phase:'lobby'};if(roomState.phase!=='lobby')showGame();renderGame()}}
 function subscribe(){
  if(channel)db.removeChannel(channel);if(roomChannel)db.removeChannel(roomChannel);
- channel=db.channel('room-'+roomCode).on('postgres_changes',{event:'*',schema:'public',table:'players',filter:'room_code=eq.'+roomCode},()=>refreshPlayers()).subscribe(s=>{$('connection').textContent=s==='SUBSCRIBED'?'Онлайн-синхронизация включена':'Подключение: '+s});
+ $('chatPanel').classList.remove('hidden');startChatPolling();channel=db.channel('room-'+roomCode).on('postgres_changes',{event:'*',schema:'public',table:'players',filter:'room_code=eq.'+roomCode},()=>refreshPlayers()).subscribe(s=>{$('connection').textContent=s==='SUBSCRIBED'?'Онлайн-синхронизация включена':'Подключение: '+s});
  roomChannel=db.channel('room-state-'+roomCode).on('postgres_changes',{event:'UPDATE',schema:'public',table:'rooms',filter:'code=eq.'+roomCode},p=>{roomState=p.new.game_state||roomState;if(roomState.phase!=='lobby')showGame();renderGame()}).subscribe();
  loadGameState().catch(e=>msg('Не удалось загрузить игру: '+e.message,true));
 }
@@ -179,13 +179,13 @@ function renderGame(){
   $('gameAction').textContent='Перейти к картам персонажей';return;
  }
  if(phase==='cards'){
-  $('gameInfo').textContent='Каждый игрок может раскрыть одну карту за раунд. Нажми на свою карту и подтверди действие — остальные увидят её содержимое.';
-  const mine=cachedPlayers.find(p=>p.id===myPlayer?.id),opened=roomState.revealed_cards||{},roundOpened=roomState.round_reveals||{};
+  $('gameInfo').textContent='Открывай столько своих карт, сколько хочешь. Каждую карту можно раскрыть только один раз за игру. Нажми на неё и подтверди действие — остальные увидят содержимое.';
+  const mine=cachedPlayers.find(p=>p.id===myPlayer?.id),opened=roomState.revealed_cards||{};
   if(!myCharacter){const wait=document.createElement('p');wait.className='note';wait.textContent=characterLoading?'Загружаем твои карты…':'Личные карты загружаются…';$('gameCards').append(wait);ensureMyCharacter();$('gameAction').textContent='Завершить раскрытие и перейти к обсуждению';return}
-  const hand=document.createElement('div');hand.className='hand';const mineOpened=opened[mine?.id]||{},alreadyThisRound=Boolean(roundOpened[mine?.id]);
+  const hand=document.createElement('div');hand.className='hand';const mineOpened=opened[mine?.id]||{};
   Object.entries(labels).forEach(([key,label])=>{
-   const b=document.createElement('button');const isOpen=Object.prototype.hasOwnProperty.call(mineOpened,key);b.className='hand-card'+(isOpen?' opened':'');b.disabled=isOpen||alreadyThisRound||!mine||mine.is_eliminated;
-   const sm=document.createElement('small');sm.textContent=isOpen?'ОТКРЫТО':alreadyThisRound?'В ЭТОМ РАУНДЕ КАРТА УЖЕ ОТКРЫТА':'НАЖМИ, ЧТОБЫ РАСКРЫТЬ';const strong=document.createElement('strong');strong.textContent=label;b.append(sm,strong);
+   const b=document.createElement('button');const isOpen=Object.prototype.hasOwnProperty.call(mineOpened,key);b.className='hand-card'+(isOpen?' opened':'');b.disabled=isOpen||!mine||mine.is_eliminated;
+   const sm=document.createElement('small');sm.textContent=isOpen?'ОТКРЫТО':'НАЖМИ, ЧТОБЫ РАСКРЫТЬ';const strong=document.createElement('strong');strong.textContent=label;b.append(sm,strong);
    if(isOpen){const val=document.createElement('div');val.textContent=key==='age'?mineOpened[key]+' лет':mineOpened[key];b.append(val)}
    b.onclick=()=>{pendingReveal={key,label};$('confirmTitle').textContent='Открыть карту «'+label.toLowerCase()+'»?';$('confirmText').textContent='После подтверждения '+label.toLowerCase()+' станет видна всем игрокам. Отменить раскрытие будет нельзя.';$('revealConfirm').classList.remove('hidden')};hand.append(b)
   });$('gameCards').append(hand);
@@ -198,9 +198,10 @@ function renderGame(){
  }
  if(phase==='voting'){
   const activePlayers=cachedPlayers.filter(p=>!p.is_eliminated),me=cachedPlayers.find(p=>p.id===myPlayer?.id);
-  $('gameInfo').textContent='Выбери одного игрока для исключения. Проголосовало: '+activePlayers.filter(p=>p.vote_for).length+' из '+activePlayers.length+'.';
+  $('gameInfo').textContent='Выбери игрока для исключения или пропусти голосование. Проголосовало: '+activePlayers.filter(p=>p.vote_for||p.vote_skipped).length+' из '+activePlayers.length+'.';
   if(me?.is_eliminated){const note=document.createElement('p');note.className='note';note.textContent='Ты уже исключён и больше не голосуешь.';$('gameCards').append(note)}
   activePlayers.filter(p=>p.id!==myPlayer?.id&&!me?.is_eliminated).forEach(p=>{const b=document.createElement('button');b.className='secondary';b.textContent=(me?.vote_for===p.id?'✓ ':'')+'Голосовать за '+p.name;b.onclick=async()=>{b.disabled=true;const r=await db.rpc('cast_6767_vote',{p_code:roomCode,p_player_id:myPlayer.id,p_token:myToken,p_target_id:p.id});if(r.error)msg(r.error.message,true);else await refreshPlayers()};$('gameCards').append(b)});
+  if(!me?.is_eliminated){const skip=document.createElement('button');skip.className='secondary';skip.textContent=me?.vote_skipped?'✓ Ты пропустил голосование':'Пропустить голосование';skip.onclick=async()=>{skip.disabled=true;const r=await db.rpc('cast_6767_vote',{p_code:roomCode,p_player_id:myPlayer.id,p_token:myToken,p_target_id:null});if(r.error)msg(r.error.message,true);else await refreshPlayers()};$('gameCards').append(skip)}
   $('gameAction').textContent='Подвести итоги';return;
  }
  if(phase==='results'){
@@ -281,6 +282,20 @@ $('chatForm').addEventListener('submit',async e=>{
  finally{if(send)send.disabled=false}
 });
 
+
+async function loadChat(){
+ if(!db||!roomCode||!myPlayer||!myToken)return;
+ const r=await db.rpc('get_6767_chat',{p_code:roomCode,p_player_id:myPlayer.id,p_token:myToken});
+ if(r.error){msg('Чат недоступен: '+r.error.message,true);return}
+ const rows=Array.isArray(r.data)?r.data:[];const signature=JSON.stringify(rows);
+ if(signature===lastChatSignature)return;lastChatSignature=signature;
+ const box=$('chatMessages'),nearBottom=box.scrollHeight-box.scrollTop-box.clientHeight<70;box.replaceChildren();
+ rows.forEach(m=>{const item=document.createElement('div');item.style.cssText='padding:9px 11px;border:1px solid #3b493f;border-radius:8px;background:#111914;font:13px/1.45 system-ui';const who=document.createElement('b');who.textContent=m.player_name+' · ';who.style.color='#e4bd78';const when=document.createElement('small');when.textContent=new Date(m.created_at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});when.style.color='#8f9b8e';const body=document.createElement('div');body.textContent=m.message;body.style.cssText='margin-top:4px;color:#e1e4d9;overflow-wrap:anywhere';item.append(who,when,body);box.append(item)});
+ if(nearBottom)box.scrollTop=box.scrollHeight;
+}
+function startChatPolling(){$('chatPanel').classList.remove('hidden');if(chatTimer)clearInterval(chatTimer);loadChat();chatTimer=setInterval(loadChat,2500)}
+$('chatForm').addEventListener('submit',async e=>{e.preventDefault();const input=$('chatInput'),message=input.value.trim();if(!message||!myPlayer)return;const send=e.submitter;if(send)send.disabled=true;try{const r=await db.rpc('send_6767_chat',{p_code:roomCode,p_player_id:myPlayer.id,p_token:myToken,p_message:message});if(r.error)throw r.error;input.value='';lastChatSignature='';await loadChat()}catch(err){msg('Не удалось отправить сообщение: '+err.message,true)}finally{if(send)send.disabled=false}});
+
 $('startGame').onclick=startGame;$('gameAction').onclick=handleGameAction;
 const cfg=window.GAME_CONFIG||{};if(cfg.supabaseUrl&&cfg.supabaseAnonKey&&window.supabase)db=window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
 async function createRoom(){
@@ -299,7 +314,7 @@ async function joinRoom(){
 $('create').onclick=createRoom;$('joinBtn').onclick=joinRoom;
 $('ready').onclick=async()=>{if(!db||!myPlayer)return;setBusy(true);try{const next=!isReady;const r=await db.rpc('set_6767_ready',{p_player_id:myPlayer.id,p_token:myToken,p_ready:next});if(r.error)throw r.error;await refreshPlayers()}catch(e){msg('Не удалось изменить готовность: '+e.message,true)}finally{setBusy(false)}};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(roomCode);msg('Код скопирован.')}catch{msg('Код комнаты: '+roomCode)}};
-$('leave').onclick=async()=>{try{if(channel)await db.removeChannel(channel);if(roomChannel)await db.removeChannel(roomChannel);if(db&&myPlayer)await db.rpc('leave_6767_room',{p_player_id:myPlayer.id,p_token:myToken})}finally{localStorage.removeItem(SESSION_KEY);location.reload()}};
+$('leave').onclick=async()=>{try{if(channel)await db.removeChannel(channel);if(roomChannel)await db.removeChannel(roomChannel);if(chatTimer)clearInterval(chatTimer);if(db&&myPlayer)await db.rpc('leave_6767_room',{p_player_id:myPlayer.id,p_token:myToken})}finally{localStorage.removeItem(SESSION_KEY);location.reload()}};
 $('roomCode').addEventListener('input',e=>e.target.value=e.target.value.replace(/\D/g,'').slice(0,6));
 async function restoreSession(){
  try{const saved=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');if(!saved?.roomCode||!saved?.playerId||!saved?.token)return;
