@@ -1,43 +1,49 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#101116">
-<title>6767 — Последний бункер</title>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101116"><title>6767 — Последний бункер</title>
 <style>
 :root{color-scheme:dark;--bg:#101116;--panel:#1b1d26;--muted:#a5a8b5;--accent:#a7f36b;--line:#343744}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#25283a 0,#101116 55%);color:#f5f5f7;font:16px system-ui,-apple-system,Segoe UI,sans-serif}
-main{width:min(100% - 32px,560px);margin:0 auto;padding:52px 0 40px}.brand{font-size:13px;letter-spacing:.22em;color:var(--accent);font-weight:800}.hero{margin:18px 0 28px}.hero h1{font-size:clamp(54px,15vw,82px);line-height:.95;margin:0;letter-spacing:-.07em}.hero p{color:var(--muted);font-size:18px;margin:12px 0 0}.panel{background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:22px;margin:18px 0;box-shadow:0 18px 50px #0003}.panel h2{font-size:20px;margin:0 0 16px}.field{display:block;width:100%;padding:15px 16px;margin:10px 0;background:#11131a;border:1px solid #414555;border-radius:13px;color:white;font:inherit;outline:none}.field:focus{border-color:var(--accent)}button{width:100%;padding:15px;border:0;border-radius:14px;background:var(--accent);color:#11150c;font:700 16px inherit;cursor:pointer;margin-top:8px}button.secondary{background:#303441;color:white;border:1px solid #4a4e5d}.note{font-size:13px;line-height:1.5;color:var(--muted)}.hidden{display:none}.code{font-size:32px;letter-spacing:.18em;font-weight:800;color:var(--accent);text-align:center;padding:12px}.player{padding:12px 14px;background:#11131a;border:1px solid var(--line);border-radius:12px;margin:8px 0;display:flex;justify-content:space-between}.status{color:var(--accent);font-size:13px}
+main{width:min(100% - 32px,560px);margin:0 auto;padding:42px 0 max(36px,env(safe-area-inset-bottom))}.brand{font-size:12px;letter-spacing:.2em;color:var(--accent);font-weight:800}.hero{margin:18px 0 26px}.hero h1{font-size:clamp(58px,16vw,86px);line-height:.95;margin:0;letter-spacing:-.07em}.hero p{color:var(--muted);font-size:18px;margin:12px 0 0}.panel{background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:22px;margin:16px 0;box-shadow:0 18px 50px #0003}.panel h2{font-size:20px;margin:0 0 16px}.field{display:block;width:100%;padding:15px 16px;margin:10px 0;background:#11131a;border:1px solid #414555;border-radius:13px;color:white;font:inherit;outline:none}.field:focus{border-color:var(--accent)}button{width:100%;padding:15px;border:0;border-radius:14px;background:var(--accent);color:#11150c;font:700 16px system-ui;cursor:pointer;margin-top:8px}button.secondary{background:#303441;color:white;border:1px solid #4a4e5d}button:disabled{opacity:.55;cursor:wait}.note{font-size:13px;line-height:1.5;color:var(--muted)}.hidden{display:none!important}.code{font-size:36px;letter-spacing:.18em;font-weight:850;color:var(--accent);text-align:center;padding:12px}.player{padding:13px 14px;background:#11131a;border:1px solid var(--line);border-radius:12px;margin:8px 0;display:flex;justify-content:space-between;gap:12px}.status{color:var(--accent);font-size:13px;white-space:nowrap}.error{color:#ff8585}.pill{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:6px 10px;color:var(--muted);font-size:12px}
 </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./config.js"></script>
 </head>
 <body><main>
-<div class="brand">ИГРА ДЛЯ СВОЕЙ КОМПАНИИ</div>
-<header class="hero"><h1>6767</h1><p>Последний бункер</p></header>
+<div class="brand">ИГРА ДЛЯ СВОЕЙ КОМПАНИИ</div><header class="hero"><h1>6767</h1><p>Последний бункер</p></header>
 <section class="panel" id="start">
-<h2>Создать комнату</h2>
-<input class="field" id="hostName" maxlength="20" placeholder="Твоё имя">
-<button id="create">Создать комнату</button>
-<p class="note">Пока это ранняя версия интерфейса. Общая онлайн-комната и синхронизация между телефонами ещё не подключены.</p>
+<h2>Создать комнату</h2><input class="field" id="hostName" maxlength="20" autocomplete="nickname" placeholder="Твоё имя">
+<button id="create">Создать комнату</button><p class="note">Комнаты доступны по общему шестизначному коду. Регистрация не нужна.</p>
 </section>
 <section class="panel" id="join">
-<h2>Войти в комнату</h2>
-<input class="field" id="roomCode" maxlength="4" inputmode="numeric" placeholder="Код комнаты">
-<input class="field" id="playerName" maxlength="20" placeholder="Твоё имя">
-<button class="secondary" id="joinBtn">Войти</button>
+<h2>Войти в комнату</h2><input class="field" id="roomCode" maxlength="6" inputmode="numeric" placeholder="Шестизначный код">
+<input class="field" id="playerName" maxlength="20" autocomplete="nickname" placeholder="Твоё имя"><button class="secondary" id="joinBtn">Войти</button>
 </section>
 <section class="panel hidden" id="lobby">
-<h2>Комната создана</h2><div class="code" id="code"></div>
-<div id="players"></div>
-<button class="secondary" id="copy">Скопировать код</button>
-<p class="note" id="roomNote">Это локальный макет: код комнаты пока не подключает другие устройства.</p>
-</section>
+<div class="pill" id="connection">Подключение…</div><h2>Комната</h2><div class="code" id="code"></div>
+<h2>Игроки</h2><div id="players"></div><button id="ready">Я готов</button><button class="secondary" id="copy">Скопировать код</button><button class="secondary" id="leave">Выйти из комнаты</button>
+<p class="note" id="roomNote"></p>
+</section><p class="note" id="message" role="status" aria-live="polite"></p>
 </main>
 <script>
-const $=id=>document.getElementById(id);
-function makeCode(){return String(Math.floor(1000+Math.random()*9000))}
-function showRoom(name,code){$('start').classList.add('hidden');$('join').classList.add('hidden');$('lobby').classList.remove('hidden');$('code').textContent=code;$('players').innerHTML='';const p=document.createElement('div');p.className='player';p.innerHTML='<span></span><span class="status">Ведущий</span>';p.firstChild.textContent=name;$('players').append(p)}
-$('create').addEventListener('click',()=>{const name=$('hostName').value.trim();if(!name){$('hostName').focus();return}const code=makeCode();showRoom(name,code);try{localStorage.setItem('6767-room',JSON.stringify({name,code}))}catch{}});
-$('joinBtn').addEventListener('click',()=>{const code=$('roomCode').value.trim(),name=$('playerName').value.trim();if(code.length!==4||!name){alert('Введи четырёхзначный код и своё имя.');return}alert('Пока вход с другого устройства недоступен: онлайн-синхронизацию подключим следующим этапом.')});
-$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('code').textContent);$('copy').textContent='Код скопирован'}catch{$('copy').textContent='Код: '+$('code').textContent}});
+const $=id=>document.getElementById(id);let db=null,roomCode=null,myPlayer=null,channel=null,isReady=false;
+const cfg=window.GAME_CONFIG||{};
+const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey&&!cfg.supabaseUrl.includes("YOUR_")&&!cfg.supabaseAnonKey.includes("YOUR_");
+if(configured&&window.supabase)db=window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
+function msg(t,error=false){$('message').textContent=t;$('message').className=error?'note error':'note'}
+function setBusy(b){['create','joinBtn','ready'].forEach(id=>$(id).disabled=b)}
+function randomCode(){return String(Math.floor(100000+Math.random()*900000))}
+function showLobby(code){roomCode=code;$('start').classList.add('hidden');$('join').classList.add('hidden');$('lobby').classList.remove('hidden');$('code').textContent=code}
+function renderPlayers(rows){$('players').replaceChildren();rows.forEach(p=>{const el=document.createElement('div');el.className='player';const name=document.createElement('span');name.textContent=p.name+(p.is_host?' · ведущий':'');const status=document.createElement('span');status.className='status';status.textContent=p.is_ready?'Готов':'Ожидает';el.append(name,status);$('players').append(el)});$('ready').textContent=isReady?'Отменить готовность':'Я готов'}
+async function refreshPlayers(){if(!db||!roomCode)return;const {data,error}=await db.from('players').select('id,name,is_host,is_ready').eq('room_code',roomCode).order('joined_at');if(error){msg('Не удалось загрузить игроков: '+error.message,true);return}renderPlayers(data||[])}
+function subscribe(){if(!db)return;channel=db.channel('room-'+roomCode).on('postgres_changes',{event:'*',schema:'public',table:'players',filter:'room_code=eq.'+roomCode},refreshPlayers).subscribe(s=>{$('connection').textContent=s==='SUBSCRIBED'?'Онлайн-синхронизация включена':'Подключение: '+s})}
+async function createRoom(){if(!db){msg('Сначала нужно подключить Supabase. Я подготовил файлы; после создания проекта добавим URL и ключ.',true);return}const name=$('hostName').value.trim();if(!name){msg('Введи своё имя.',true);return}setBusy(true);try{let code=randomCode(),roomError;for(let i=0;i<5;i++){const r=await db.from('rooms').insert({code,host_name:name});roomError=r.error;if(!roomError)break;code=randomCode()}if(roomError)throw roomError;const p=await db.from('players').insert({room_code:code,name,is_host:true}).select().single();if(p.error)throw p.error;myPlayer=p.data;showLobby(code);$('roomNote').textContent='Отправь друзьям шестизначный код. Их телефоны появятся здесь автоматически.';await refreshPlayers();subscribe();msg('Комната создана.')}catch(e){msg('Ошибка создания комнаты: '+e.message,true)}finally{setBusy(false)}}
+async function joinRoom(){if(!db){msg('Сначала нужно подключить Supabase.');return}const code=$('roomCode').value.trim(),name=$('playerName').value.trim();if(!/^\d{6}$/.test(code)||!name){msg('Введи шестизначный код и своё имя.',true);return}setBusy(true);try{const room=await db.from('rooms').select('code').eq('code',code).maybeSingle();if(room.error)throw room.error;if(!room.data)throw new Error('Комната с таким кодом не найдена.');const p=await db.from('players').insert({room_code:code,name}).select().single();if(p.error)throw p.error;myPlayer=p.data;showLobby(code);$('roomNote').textContent='Ты в комнате. Игроки будут обновляться автоматически.';await refreshPlayers();subscribe();msg('Ты подключился к комнате.')}catch(e){msg(e.message,true)}finally{setBusy(false)}}
+$('create').onclick=createRoom;$('joinBtn').onclick=joinRoom;
+$('ready').onclick=async()=>{if(!db||!myPlayer)return;setBusy(true);try{isReady=!isReady;const {error}=await db.from('players').update({is_ready:isReady}).eq('id',myPlayer.id);if(error)throw error;await refreshPlayers()}catch(e){msg('Не удалось изменить готовность: '+e.message,true)}finally{setBusy(false)}};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(roomCode);msg('Код скопирован.')}catch{msg('Код комнаты: '+roomCode)}};
+$('leave').onclick=async()=>{if(channel)await db.removeChannel(channel);if(db&&myPlayer)await db.from('players').delete().eq('id',myPlayer.id);location.reload()};
+$('roomCode').addEventListener('input',e=>e.target.value=e.target.value.replace(/\D/g,'').slice(0,6));
+if(!db){$('connection').textContent='Ожидает подключения базы';$('roomNote').textContent='Онлайн-комнаты включатся после настройки Supabase.'}
 </script></body></html>
