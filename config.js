@@ -1,6 +1,5 @@
-// Add your Supabase Project URL and publishable (anon) key here.
-// Never put a service_role or secret key in this browser file.
+// Public browser configuration. Never put a service_role or secret key here.
 window.GAME_CONFIG = {
-  supabaseUrl: "YOUR_SUPABASE_PROJECT_URL",
-  supabaseAnonKey: "YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY"
+  supabaseUrl: "https://thbjkytkrsiinyznhqzr.supabase.co",
+  supabaseAnonKey: "sb_publishable_yYFoDdq-tfq-UDem9XeUrA_S78BrZBo"
 };
