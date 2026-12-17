@@ -118,74 +118,172 @@ button.secondary{border:1px solid #59675b;background:linear-gradient(180deg,#303
 </section><section class="panel hidden" id="game"><div class="pill" id="phasePill">Игра</div><h2 id="gameTitle">Карточки игроков</h2><p class="note" id="gameInfo"></p><div id="gameCards"></div><button id="gameAction">Открыть следующую карточку</button></section><div class="confirm-backdrop hidden" id="revealConfirm" role="dialog" aria-modal="true" aria-labelledby="confirmTitle"><div class="confirm-box"><h3 id="confirmTitle">Открыть карту?</h3><p id="confirmText">Вы хотите открыть эту карту всем игрокам?</p><div class="confirm-actions"><button class="secondary" id="cancelReveal">Отмена</button><button id="confirmReveal">Открыть карту</button></div></div></div><p class="note" id="message" role="status" aria-live="polite"></p>
 </main>
 <script>
-const $=id=>document.getElementById(id);if(window.SUPPLY_SHEET)document.documentElement.style.setProperty('--supply-sheet','url('+window.SUPPLY_SHEET+')');let db=null,roomCode=null,myPlayer=null,channel=null,isReady=false;
-let cachedPlayers=[];let roomState={phase:'lobby',reveal_index:-1};let roomChannel=null;let pendingReveal=null;
+const $=id=>document.getElementById(id);
+if(window.SUPPLY_SHEET)document.documentElement.style.setProperty('--supply-sheet','url('+window.SUPPLY_SHEET+')');
+let db=null,roomCode=null,myPlayer=null,myToken=null,channel=null,roomChannel=null,isReady=false;
+let cachedPlayers=[],roomState={phase:'lobby',round:1},pendingReveal=null,myCharacter=null,characterLoading=false;
+const SESSION_KEY='6767_current_session';
+const labels={profession:'Профессия',age:'Возраст',health:'Здоровье',hobby:'Хобби',baggage:'Багаж',phobia:'Фобия',trait:'Особенность',secret:'Секретный факт'};
 const pools={profession:['Врач','Инженер-электрик','Повар','Учитель','Программист','Механик','Спасатель','Фермер','Ветеринар','Строитель'],hobby:['Рыбалка','Шахматы','Садоводство','Ремонт техники','Готовка','Туризм','Рисование','Спорт'],health:['Отличное','Хорошее','Есть хроническое заболевание','Нуждается в лекарствах'],baggage:['Аптечка','Набор инструментов','Запас еды на неделю','Фильтр для воды','Радиоприёмник'],phobia:['Высота','Темнота','Замкнутое пространство','Насекомые','Вода'],trait:['Спокойный и рассудительный','Лидерские качества','Быстро учится','Хорошо ладит с людьми'],secret:['Знает основы первой помощи','Скрывает важный навык выживания','Умеет чинить сложные механизмы']};
-function pick(a){return a[Math.floor(Math.random()*a.length)]}function makeCharacter(){return {profession:pick(pools.profession),age:18+Math.floor(Math.random()*53),health:pick(pools.health),hobby:pick(pools.hobby),baggage:pick(pools.baggage),phobia:pick(pools.phobia),trait:pick(pools.trait),secret:pick(pools.secret)}}
-async function loadGameState(){const r=await db.from('rooms').select('game_state').eq('code',roomCode).maybeSingle();if(!r.error&&r.data){roomState=r.data.game_state||roomState;renderGame()}}
+function pick(a){return a[Math.floor(Math.random()*a.length)]}
+function makeCharacter(){return {profession:pick(pools.profession),age:18+Math.floor(Math.random()*53),health:pick(pools.health),hobby:pick(pools.hobby),baggage:pick(pools.baggage),phobia:pick(pools.phobia),trait:pick(pools.trait),secret:pick(pools.secret)}}
+function token(){const b=new Uint8Array(32);crypto.getRandomValues(b);return Array.from(b,x=>x.toString(16).padStart(2,'0')).join('')}
+function msg(t,error=false){$('message').textContent=t;$('message').className=error?'note error':'note'}
+function setBusy(b){['create','joinBtn','ready'].forEach(id=>$(id).disabled=b)}
+function randomCode(){return String(Math.floor(100000+Math.random()*900000))}
+function saveSession(){localStorage.setItem(SESSION_KEY,JSON.stringify({roomCode,playerId:myPlayer.id,token:myToken}))}
+function showLobby(code){roomCode=code;$('start').classList.add('hidden');$('join').classList.add('hidden');$('lobby').classList.remove('hidden');$('code').textContent=code}
+function showGame(){ $('lobby').classList.add('hidden'); $('game').classList.remove('hidden');}
+async function refreshPlayers(){
+ if(!db||!roomCode)return;
+ const {data,error}=await db.from('players').select('id,name,is_host,is_ready,is_eliminated,vote_for,joined_at').eq('room_code',roomCode).order('joined_at');
+ if(error){msg('Не удалось загрузить игроков: '+error.message,true);return}
+ cachedPlayers=data||[];const me=cachedPlayers.find(p=>p.id===myPlayer?.id);if(me)isReady=me.is_ready;
+ renderPlayers(cachedPlayers);
+}
+function renderPlayers(rows){
+ $('players').replaceChildren();
+ rows.forEach(p=>{const el=document.createElement('div');el.className='player';const name=document.createElement('span');name.textContent=p.name+(p.is_host?' · ведущий':'')+(p.is_eliminated?' · исключён':'');const status=document.createElement('span');status.className='status';status.textContent=p.is_eliminated?'Вне игры':p.is_ready?'Готов':'Ожидает';el.append(name,status);$('players').append(el)});
+ $('ready').textContent=isReady?'Отменить готовность':'Я готов';
+ $('startGame').classList.toggle('hidden',!myPlayer?.is_host);
+ if(roomState.phase!=='lobby')renderGame();
+}
+async function loadGameState(){const r=await db.from('rooms').select('game_state').eq('code',roomCode).maybeSingle();if(r.error)throw r.error;if(r.data){roomState=r.data.game_state||{phase:'lobby'};if(roomState.phase!=='lobby')showGame();renderGame()}}
+function subscribe(){
+ if(channel)db.removeChannel(channel);if(roomChannel)db.removeChannel(roomChannel);
+ channel=db.channel('room-'+roomCode).on('postgres_changes',{event:'*',schema:'public',table:'players',filter:'room_code=eq.'+roomCode},()=>refreshPlayers()).subscribe(s=>{$('connection').textContent=s==='SUBSCRIBED'?'Онлайн-синхронизация включена':'Подключение: '+s});
+ roomChannel=db.channel('room-state-'+roomCode).on('postgres_changes',{event:'UPDATE',schema:'public',table:'rooms',filter:'code=eq.'+roomCode},p=>{roomState=p.new.game_state||roomState;if(roomState.phase!=='lobby')showGame();renderGame()}).subscribe();
+ loadGameState().catch(e=>msg('Не удалось загрузить игру: '+e.message,true));
+}
+async function ensureMyCharacter(){
+ if(myCharacter||characterLoading||!myPlayer||!myToken)return;
+ characterLoading=true;
+ try{const r=await db.rpc('get_6767_character',{p_player_id:myPlayer.id,p_token:myToken});if(r.error)throw r.error;myCharacter=r.data;renderGame()}
+ catch(e){msg('Не удалось загрузить твои карты: '+e.message,true)}
+ finally{characterLoading=false}
+}
 function renderGame(){
- const phase=roomState.phase||'lobby',active=phase!=='lobby';
- $('game').classList.toggle('hidden',!active);$('lobby').classList.toggle('hidden',active);if(!active)return;
- $('gameCards').replaceChildren();
- const titles={briefing:'История катастрофы',cards:'Личные карты и раскрытие',discussion:'Обсуждение',voting:'Голосование',results:'Результаты голосования'};
- $('phasePill').textContent={briefing:'Вводная',cards:'Раунд '+(roomState.round||1),discussion:'Обсуждение',voting:'Голосование',results:'Итоги'}[phase]||'Игра';
+ const phase=roomState.phase||'lobby';if(phase==='lobby'){$('game').classList.add('hidden');$('lobby').classList.remove('hidden');return}
+ showGame();$('gameCards').replaceChildren();
+ const titles={briefing:'История катастрофы',cards:'Личные карты и раскрытие',discussion:'Обсуждение',voting:'Голосование',results:'Результаты голосования',final:'Выжившие'};
+ $('phasePill').textContent={briefing:'Вводная',cards:'Раунд '+(roomState.round||1),discussion:'Обсуждение',voting:'Голосование',results:'Итоги',final:'Финал'}[phase]||'Игра';
  $('gameTitle').textContent=titles[phase]||'Игра';
- $('gameAction').classList.toggle('hidden',!myPlayer?.is_host);
+ $('gameAction').classList.toggle('hidden',!myPlayer?.is_host||phase==='final');
  if(phase==='briefing'){
   const sc=roomState.scenario||{};const intro=document.createElement('div');intro.className='story';const h=document.createElement('h3');h.textContent=sc.title||'Катастрофа';intro.append(h);
   [sc.story,sc.hide,sc.threat].filter(Boolean).forEach(t=>{const p=document.createElement('p');p.textContent=t;intro.append(p)});$('gameCards').append(intro);
   const sh=document.createElement('h3');sh.textContent='Что есть в бункере';$('gameCards').append(sh);
   const list=document.createElement('div');list.className='supply-list';
   (roomState.supplies||[]).forEach((x,i)=>{const item=document.createElement('div');item.className='supply-item';const photo=document.createElement('div');photo.className='supply-photo';photo.style.backgroundPosition=((x[2]??i)%4/3*100)+'% '+(Math.floor((x[2]??i)/4)*100)+'%';const caption=document.createElement('div');caption.className='supply-caption';const b=document.createElement('b');b.textContent=x[0];const d=document.createElement('div');d.textContent=x[1];caption.append(b,d);item.append(photo,caption);list.append(item)});$('gameCards').append(list);
-  $('gameInfo').textContent='Ознакомьтесь с историей и всеми запасами. Затем каждый получит личные карты.';
+  $('gameInfo').textContent='Изучите историю катастрофы и запасы убежища. Затем каждый получит личные карты.';
   $('gameAction').textContent='Перейти к картам персонажей';return;
  }
  if(phase==='cards'){
-  $('gameInfo').textContent='Твои карты всегда видны только тебе. Нажми на одну из них, чтобы раскрыть её всем. Уже открытые карты останутся видны всей группе.';
-  const mine=cachedPlayers.find(p=>p.id===myPlayer?.id),ch=mine?.character||{},opened=(roomState.revealed_cards||{});
-  const hand=document.createElement('div');hand.className='hand';
-  Object.entries({profession:'Профессия',age:'Возраст',health:'Здоровье',hobby:'Хобби',baggage:'Багаж',phobia:'Фобия',trait:'Особенность',secret:'Секретный факт'}).forEach(([key,label])=>{
-   const b=document.createElement('button');const isOpen=(opened[mine?.id]||[]).includes(key);b.className='hand-card'+(isOpen?' opened':'');b.disabled=isOpen||!mine||mine.is_eliminated;
-   const sm=document.createElement('small');sm.textContent=isOpen?'ОТКРЫТО':'НАЖМИ, ЧТОБЫ РАСКРЫТЬ';const strong=document.createElement('strong');strong.textContent=label;b.append(sm,strong);
-   if(isOpen){const val=document.createElement('div');val.textContent=key==='age'?ch[key]+' лет':ch[key];b.append(val)}
-   b.onclick=()=>{pendingReveal={key,label};$('confirmTitle').textContent='Открыть карту «'+label.toLowerCase()+'»?';$('confirmText').textContent='После подтверждения '+label.toLowerCase()+' станет видна всем игрокам комнаты. Отменить раскрытие будет нельзя.';$('revealConfirm').classList.remove('hidden')};hand.append(b)
+  $('gameInfo').textContent='Каждый игрок может раскрыть одну карту за раунд. Нажми на свою карту и подтверди действие — остальные увидят её содержимое.';
+  const mine=cachedPlayers.find(p=>p.id===myPlayer?.id),opened=roomState.revealed_cards||{},roundOpened=roomState.round_reveals||{};
+  if(!myCharacter){const wait=document.createElement('p');wait.className='note';wait.textContent=characterLoading?'Загружаем твои карты…':'Личные карты загружаются…';$('gameCards').append(wait);ensureMyCharacter();$('gameAction').textContent='Завершить раскрытие и перейти к обсуждению';return}
+  const hand=document.createElement('div');hand.className='hand';const mineOpened=opened[mine?.id]||{},alreadyThisRound=Boolean(roundOpened[mine?.id]);
+  Object.entries(labels).forEach(([key,label])=>{
+   const b=document.createElement('button');const isOpen=Object.prototype.hasOwnProperty.call(mineOpened,key);b.className='hand-card'+(isOpen?' opened':'');b.disabled=isOpen||alreadyThisRound||!mine||mine.is_eliminated;
+   const sm=document.createElement('small');sm.textContent=isOpen?'ОТКРЫТО':alreadyThisRound?'В ЭТОМ РАУНДЕ КАРТА УЖЕ ОТКРЫТА':'НАЖМИ, ЧТОБЫ РАСКРЫТЬ';const strong=document.createElement('strong');strong.textContent=label;b.append(sm,strong);
+   if(isOpen){const val=document.createElement('div');val.textContent=key==='age'?mineOpened[key]+' лет':mineOpened[key];b.append(val)}
+   b.onclick=()=>{pendingReveal={key,label};$('confirmTitle').textContent='Открыть карту «'+label.toLowerCase()+'»?';$('confirmText').textContent='После подтверждения '+label.toLowerCase()+' станет видна всем игрокам. Отменить раскрытие будет нельзя.';$('revealConfirm').classList.remove('hidden')};hand.append(b)
   });$('gameCards').append(hand);
   const heading=document.createElement('h3');heading.textContent='Карты, открытые игроками';$('gameCards').append(heading);
-  cachedPlayers.forEach(p=>{const keys=(opened[p.id]||[]);const box=document.createElement('div');box.className='other-card';const name=document.createElement('b');name.textContent=p.name+(p.id===myPlayer?.id?' · ты':'');box.append(name);keys.forEach(k=>{const line=document.createElement('div');line.textContent=({profession:'Профессия',age:'Возраст',health:'Здоровье',hobby:'Хобби',baggage:'Багаж',phobia:'Фобия',trait:'Особенность',secret:'Секретный факт'}[k])+': '+(k==='age'?p.character?.[k]+' лет':p.character?.[k]);box.append(line)});$('gameCards').append(box)});
+  cachedPlayers.forEach(p=>{const values=opened[p.id]||{};const box=document.createElement('div');box.className='other-card';const name=document.createElement('b');name.textContent=p.name+(p.id===myPlayer?.id?' · ты':'')+(p.is_eliminated?' · исключён':'');box.append(name);Object.entries(values).forEach(([k,v])=>{const line=document.createElement('div');line.textContent=labels[k]+': '+(k==='age'?v+' лет':v);box.append(line)});$('gameCards').append(box)});
   $('gameAction').textContent='Перейти к обсуждению';return;
  }
  if(phase==='discussion'){
-  $('gameInfo').textContent='Обсудите открытые характеристики и решите, кого оставить в убежище. Ведущий может начать голосование.';cachedPlayers.forEach(p=>{const el=document.createElement('div');el.className='player';el.textContent=p.name;$('gameCards').append(el)});$('gameAction').textContent='Начать голосование';return;
+  $('gameInfo').textContent='Обсудите открытые характеристики. После обсуждения ведущий запускает голосование.';cachedPlayers.forEach(p=>{const el=document.createElement('div');el.className='player';el.textContent=p.name+(p.is_eliminated?' · исключён':'');$('gameCards').append(el)});$('gameAction').textContent='Начать голосование';return;
  }
  if(phase==='voting'){
   const activePlayers=cachedPlayers.filter(p=>!p.is_eliminated),me=cachedPlayers.find(p=>p.id===myPlayer?.id);
-  $('gameInfo').textContent='Выбери игрока, которого предлагаешь исключить. Голоса: '+activePlayers.filter(p=>p.vote_for).length+' из '+activePlayers.length+'.';
-  activePlayers.filter(p=>p.id!==myPlayer?.id).forEach(p=>{const b=document.createElement('button');b.className='secondary';b.textContent=(me?.vote_for===p.id?'✓ ':'')+'Голосовать за '+p.name;b.onclick=async()=>{const r=await db.from('players').update({vote_for:p.id}).eq('id',myPlayer.id);if(r.error)msg(r.error.message,true);else await refreshPlayers()};$('gameCards').append(b)});
+  $('gameInfo').textContent='Выбери одного игрока для исключения. Проголосовало: '+activePlayers.filter(p=>p.vote_for).length+' из '+activePlayers.length+'.';
+  if(me?.is_eliminated){const note=document.createElement('p');note.className='note';note.textContent='Ты уже исключён и больше не голосуешь.';$('gameCards').append(note)}
+  activePlayers.filter(p=>p.id!==myPlayer?.id&&!me?.is_eliminated).forEach(p=>{const b=document.createElement('button');b.className='secondary';b.textContent=(me?.vote_for===p.id?'✓ ':'')+'Голосовать за '+p.name;b.onclick=async()=>{b.disabled=true;const r=await db.from('players').update({vote_for:p.id}).eq('id',myPlayer.id);if(r.error)msg(r.error.message,true);else await refreshPlayers()};$('gameCards').append(b)});
   $('gameAction').textContent='Подвести итоги';return;
  }
  if(phase==='results'){
-  $('gameInfo').textContent='Итоги голосования';const tally={};cachedPlayers.filter(p=>!p.is_eliminated).forEach(p=>{if(p.vote_for)tally[p.vote_for]=(tally[p.vote_for]||0)+1});cachedPlayers.forEach(p=>{const el=document.createElement('div');el.className='player';el.textContent=p.name+' — '+(tally[p.id]||0)+' голосов';$('gameCards').append(el)});$('gameAction').textContent='Следующий раунд';return;
+  $('gameInfo').textContent=roomState.last_result||'Итоги голосования';const tally=roomState.tally||{};cachedPlayers.forEach(p=>{const el=document.createElement('div');el.className='player';el.textContent=p.name+' — '+(tally[p.id]||0)+' голосов'+(p.is_eliminated?' · исключён':'');$('gameCards').append(el)});$('gameAction').textContent='Следующий раунд';return;
+ }
+ if(phase==='final'){
+  $('gameInfo').textContent='Места в убежище распределены. Партия завершена.';const heading=document.createElement('h3');heading.textContent='Остались в бункере';$('gameCards').append(heading);cachedPlayers.filter(p=>!p.is_eliminated).forEach(p=>{const el=document.createElement('div');el.className='player';el.textContent=p.name;$('gameCards').append(el)});const story=document.createElement('div');story.className='story';story.textContent='Дверь бункера закрывается. Оставшиеся участники начинают готовиться к долгой жизни под землёй. Их будущее теперь зависит от навыков, решений и доверия друг к другу.';$('gameCards').append(story);return;
  }
 }
 async function saveGameState(s){const r=await db.from('rooms').update({game_state:s}).eq('code',roomCode);if(r.error)throw r.error;roomState=s;renderGame()}
-async function startGame(){if(!myPlayer?.is_host)return;if(cachedPlayers.length<2){msg('Для теста нужно хотя бы 2 игрока.',true);return}if(cachedPlayers.some(p=>!p.is_ready)){msg('Пока не все игроки готовы.',true);return}$('startGame').disabled=true;try{for(const p of cachedPlayers){const r=await db.from('players').update({character:makeCharacter(),is_eliminated:false,vote_for:null}).eq('id',p.id);if(r.error)throw r.error}await refreshPlayers();const scenarios=[{title:'Последняя эпидемия',story:'Осень началась обычно: дожди, пробки, очереди в магазинах. Первые сообщения о неизвестной инфекции приняли за сезонную болезнь. Через две недели города закрыли на карантин. Больницы перестали принимать новых пациентов, электричество подавалось с перебоями, а поставки продуктов прекратились. По радио сообщили, что вирус передаётся быстрее, чем ожидали, и безопасных районов почти не осталось.',hide:'Вы — случайно собравшаяся группа людей, которым удалось добраться до старого автономного убежища под научным комплексом. Вход герметично закрылся после аварийного сигнала. Внутри есть система фильтрации воздуха и запасы, но места рассчитаны не на всех. Вы решили укрыться здесь, потому что снаружи риск заражения слишком велик, а возвращаться некуда.',threat:'Внешняя связь нестабильна. Неизвестно, сколько продлится карантин и работает ли ещё система снабжения.'},{title:'Пепел над городом',story:'Мощная авария на нескольких энергетических объектах вызвала цепочку разрушений. Ветер разнёс радиоактивную пыль на сотни километров. Дороги забиты брошенными автомобилями, связь пропадает, а официальные убежища переполнены. На поверхности нельзя долго находиться без защиты.',hide:'Вы нашли вход в старый подземный комплекс гражданской обороны. Дверь удалось закрыть за несколько минут до того, как над районом прошёл заражённый ветер. Бункер может защитить от внешней среды, но его автономные системы требуют обслуживания, а мест меньше, чем людей.',threat:'Нужно сохранить фильтры, энергию и здоровье группы до тех пор, пока поверхность не станет безопасной.'},{title:'Зима без конца',story:'Климатическая система планеты резко изменилась после серии мощных извержений и разрушения океанических течений. Лето не наступило. Температура падает, урожаи погибли, транспорт и электросети остановились. Миллионы людей покидают северные регионы, но безопасных маршрутов больше нет.',hide:'Вы добрались до экспериментального подземного бункера, построенного для длительной автономной работы. Его толстые стены защищают от холода, а система отопления ещё функционирует. Вы решили остаться здесь, потому что на поверхности без тепла и еды долго не выжить.',threat:'Топливо ограничено. Если генератор выйдет из строя, температура внутри начнёт быстро падать.'},{title:'Тишина машин',story:'Сначала это выглядело как сбой: беспилотный транспорт остановился, заводы перешли в аварийный режим, городские сети начали отключаться. Затем автономные системы стали блокировать дороги и преследовать людей, которых распознавали как угрозу. Правительства потеряли контроль над инфраструктурой.',hide:'Вы нашли старый исследовательский бункер, изолированный от общих сетей. Его механические системы управляются локально, поэтому он пока остаётся незамеченным. Вы укрылись здесь, чтобы переждать хаос и найти способ восстановить безопасную связь с внешним миром.',threat:'Неизвестно, обнаружили ли машины убежище. Для ремонта оборудования понадобятся люди с техническими навыками.'}];const scenario=pick(scenarios);const supplies=[['Тушёнка','5 банок. Калорийный запас, который можно хранить долго.',0],['Вода','12 бутылей питьевой воды.',1],['Аптечка','3 комплекта бинтов, антисептиков и лекарств.',2],['Топливо','4 канистры для генератора.',3],['Фонарь','2 мощных фонаря с запасными батареями.',4],['Фильтры','6 сменных фильтров для системы дыхания.',5],['Инструменты','Набор ключей и отвёрток для ремонта.',6],['Рация','2 портативные рации для связи.',7]];await saveGameState({phase:'briefing',round:1,scenario,supplies,revealed_cards:{},started_at:new Date().toISOString()});msg('Игра началась! Изучите обстановку и запасы бункера.')}catch(e){msg('Ошибка запуска: '+e.message,true)}finally{$('startGame').disabled=false}}
-$('cancelReveal').onclick=()=>{$('revealConfirm').classList.add('hidden');pendingReveal=null};$('confirmReveal').onclick=async()=>{if(!pendingReveal||!myPlayer)return;const chosen=pendingReveal;pendingReveal=null;$('confirmReveal').disabled=true;try{const next={...(roomState.revealed_cards||{})};next[myPlayer.id]=[...(next[myPlayer.id]||[]),chosen.key];await saveGameState({...roomState,revealed_cards:next});$('revealConfirm').classList.add('hidden')}catch(e){msg('Не удалось раскрыть карту: '+e.message,true)}finally{$('confirmReveal').disabled=false}};$('revealConfirm').addEventListener('click',e=>{if(e.target.id==='revealConfirm'){$('revealConfirm').classList.add('hidden');pendingReveal=null}});$('startGame').onclick=startGame;$('gameAction').onclick=async()=>{if(!myPlayer?.is_host)return;try{if(roomState.phase==='briefing'){await saveGameState({...roomState,phase:'cards',reveal_index:-1})}else if(roomState.phase==='cards'){await saveGameState({...roomState,phase:'discussion'})}else if(roomState.phase==='discussion'){await db.from('players').update({vote_for:null}).eq('room_code',roomCode);await saveGameState({...roomState,phase:'voting',voting_started_at:new Date().toISOString()});await refreshPlayers()}else if(roomState.phase==='voting'){const activePlayers=cachedPlayers.filter(p=>!p.is_eliminated);if(activePlayers.some(p=>!p.vote_for)){msg('Ещё не все игроки проголосовали.',true);return}await saveGameState({...roomState,phase:'results',voting_finished_at:new Date().toISOString()})}else if(roomState.phase==='results'){const tally={};cachedPlayers.filter(p=>!p.is_eliminated).forEach(p=>{if(p.vote_for)tally[p.vote_for]=(tally[p.vote_for]||0)+1});const max=Math.max(0,...Object.values(tally));const loser=Object.keys(tally).find(id=>tally[id]===max&&max>0);if(loser)await db.from('players').update({is_eliminated:true}).eq('id',loser);await db.from('players').update({vote_for:null}).eq('room_code',roomCode);const nextRound=(roomState.round||1)+1;await refreshPlayers();await saveGameState({...roomState,phase:'cards',round:nextRound,revealed_cards:roomState.revealed_cards||{}})}}catch(e){msg('Ошибка: '+e.message,true)}};
-const cfg=window.GAME_CONFIG||{};
-const configured=cfg.supabaseUrl&&cfg.supabaseAnonKey&&!cfg.supabaseUrl.includes("YOUR_")&&!cfg.supabaseAnonKey.includes("YOUR_");
-if(configured&&window.supabase)db=window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
-function msg(t,error=false){$('message').textContent=t;$('message').className=error?'note error':'note'}
-function setBusy(b){['create','joinBtn','ready'].forEach(id=>$(id).disabled=b)}
-function randomCode(){return String(Math.floor(100000+Math.random()*900000))}
-function showLobby(code){roomCode=code;$('start').classList.add('hidden');$('join').classList.add('hidden');$('lobby').classList.remove('hidden');$('code').textContent=code}
-function renderPlayers(rows){cachedPlayers=rows;$('players').replaceChildren();rows.forEach(p=>{const el=document.createElement('div');el.className='player';const name=document.createElement('span');name.textContent=p.name+(p.is_host?' · ведущий':'');const status=document.createElement('span');status.className='status';status.textContent=p.is_ready?'Готов':'Ожидает';el.append(name,status);$('players').append(el)});$('ready').textContent=isReady?'Отменить готовность':'Я готов';if(roomState.phase!=='lobby')renderGame()}
-async function refreshPlayers(){if(!db||!roomCode)return;const {data,error}=await db.from('players').select('id,name,is_host,is_ready,character,is_eliminated,vote_for').eq('room_code',roomCode).order('joined_at');if(error){msg('Не удалось загрузить игроков: '+error.message,true);return}renderPlayers(data||[])}
-function subscribe(){if(!db)return;channel=db.channel('room-'+roomCode).on('postgres_changes',{event:'*',schema:'public',table:'players',filter:'room_code=eq.'+roomCode},refreshPlayers).subscribe(s=>{$('connection').textContent=s==='SUBSCRIBED'?'Онлайн-синхронизация включена':'Подключение: '+s});roomChannel=db.channel('room-state-'+roomCode).on('postgres_changes',{event:'UPDATE',schema:'public',table:'rooms',filter:'code=eq.'+roomCode},p=>{roomState=p.new.game_state||roomState;renderGame()}).subscribe();loadGameState()}
-async function createRoom(){if(!db){msg('Сначала нужно подключить Supabase. Я подготовил файлы; после создания проекта добавим URL и ключ.',true);return}const name=$('hostName').value.trim();if(!name){msg('Введи своё имя.',true);return}setBusy(true);try{let code=randomCode(),roomError;for(let i=0;i<5;i++){const r=await db.from('rooms').insert({code,host_name:name});roomError=r.error;if(!roomError)break;code=randomCode()}if(roomError)throw roomError;const p=await db.from('players').insert({room_code:code,name,is_host:true}).select().single();if(p.error)throw p.error;myPlayer=p.data;showLobby(code);$('roomNote').textContent='Отправь друзьям шестизначный код. Их телефоны появятся здесь автоматически.';await refreshPlayers();subscribe();msg('Комната создана.')}catch(e){msg('Ошибка создания комнаты: '+e.message,true)}finally{setBusy(false)}}
-async function joinRoom(){if(!db){msg('Сначала нужно подключить Supabase.');return}const code=$('roomCode').value.trim(),name=$('playerName').value.trim();if(!/^\d{6}$/.test(code)||!name){msg('Введи шестизначный код и своё имя.',true);return}setBusy(true);try{const room=await db.from('rooms').select('code').eq('code',code).maybeSingle();if(room.error)throw room.error;if(!room.data)throw new Error('Комната с таким кодом не найдена.');const p=await db.from('players').insert({room_code:code,name}).select().single();if(p.error)throw p.error;myPlayer=p.data;showLobby(code);$('roomNote').textContent='Ты в комнате. Игроки будут обновляться автоматически.';await refreshPlayers();subscribe();msg('Ты подключился к комнате.')}catch(e){msg(e.message,true)}finally{setBusy(false)}}
+async function startGame(){
+ if(!myPlayer?.is_host)return;if(cachedPlayers.length<2){msg('Для игры нужно хотя бы 2 игрока.',true);return}if(cachedPlayers.some(p=>!p.is_ready)){msg('Пока не все игроки готовы.',true);return}
+ $('startGame').disabled=true;
+ try{
+  const cards={};cachedPlayers.forEach(p=>{cards[p.id]=makeCharacter()});
+  const assigned=await db.rpc('assign_6767_characters',{p_code:roomCode,p_host_id:myPlayer.id,p_token:myToken,p_cards:cards});if(assigned.error)throw assigned.error;
+  myCharacter=cards[myPlayer.id];await db.from('players').update({is_eliminated:false,vote_for:null}).eq('room_code',roomCode);await refreshPlayers();
+  const scenarios=[
+   {title:'Последняя эпидемия',story:'Осень началась обычно: дожди, пробки, очереди в магазинах. Первые сообщения о неизвестной инфекции приняли за сезонную болезнь. Через две недели города закрыли на карантин. Больницы перестали принимать новых пациентов, электричество подавалось с перебоями, а поставки продуктов прекратились. По радио сообщили, что вирус передаётся быстрее, чем ожидали, и безопасных районов почти не осталось.',hide:'Вы — случайно собравшаяся группа людей, которым удалось добраться до старого автономного убежища под научным комплексом. Вход герметично закрылся после аварийного сигнала. Внутри есть система фильтрации воздуха и запасы, но места рассчитаны не на всех. Вы решили укрыться здесь, потому что снаружи риск заражения слишком велик, а возвращаться некуда.',threat:'Внешняя связь нестабильна. Неизвестно, сколько продлится карантин и работает ли ещё система снабжения.'},
+   {title:'Пепел над городом',story:'Мощная авария на нескольких энергетических объектах вызвала цепочку разрушений. Ветер разнёс радиоактивную пыль на сотни километров. Дороги забиты брошенными автомобилями, связь пропадает, а официальные убежища переполнены. На поверхности нельзя долго находиться без защиты.',hide:'Вы нашли вход в старый подземный комплекс гражданской обороны. Дверь удалось закрыть за несколько минут до того, как над районом прошёл заражённый ветер. Бункер может защитить от внешней среды, но его автономные системы требуют обслуживания, а мест меньше, чем людей.',threat:'Нужно сохранить фильтры, энергию и здоровье группы до тех пор, пока поверхность не станет безопасной.'},
+   {title:'Зима без конца',story:'Климатическая система планеты резко изменилась после серии мощных извержений и разрушения океанических течений. Лето не наступило. Температура падает, урожаи погибли, транспорт и электросети остановились. Миллионы людей покидают северные регионы, но безопасных маршрутов больше нет.',hide:'Вы добрались до экспериментального подземного бункера, построенного для длительной автономной работы. Его толстые стены защищают от холода, а система отопления ещё функционирует. Вы решили остаться здесь, потому что на поверхности без тепла и еды долго не выжить.',threat:'Топливо ограничено. Если генератор выйдет из строя, температура внутри начнёт быстро падать.'},
+   {title:'Тишина машин',story:'Сначала это выглядело как сбой: беспилотный транспорт остановился, заводы перешли в аварийный режим, городские сети начали отключаться. Затем автономные системы стали блокировать дороги и преследовать людей, которых распознавали как угрозу. Правительства потеряли контроль над инфраструктурой.',hide:'Вы нашли старый исследовательский бункер, изолированный от общих сетей. Его механические системы управляются локально, поэтому он пока остаётся незамеченным. Вы укрылись здесь, чтобы переждать хаос и найти способ восстановить безопасную связь с внешним миром.',threat:'Неизвестно, обнаружили ли машины убежище. Для ремонта оборудования понадобятся люди с техническими навыками.'}
+  ];
+  const scenario=pick(scenarios),supplies=[['Тушёнка','5 банок. Калорийный запас, который можно хранить долго.',0],['Вода','12 бутылей питьевой воды.',1],['Аптечка','3 комплекта бинтов, антисептиков и лекарств.',2],['Топливо','4 канистры для генератора.',3],['Фонарь','2 мощных фонаря с запасными батареями.',4],['Фильтры','6 сменных фильтров для системы дыхания.',5],['Инструменты','Набор ключей и отвёрток для ремонта.',6],['Рация','2 портативные рации для связи.',7]];
+  await saveGameState({phase:'briefing',round:1,scenario,supplies,revealed_cards:{},round_reveals:{},started_at:new Date().toISOString()});msg('Игра началась! Изучите обстановку и запасы бункера.');
+ }catch(e){msg('Ошибка запуска: '+e.message,true)}finally{$('startGame').disabled=false}
+}
+async function handleGameAction(){
+ if(!myPlayer?.is_host)return;
+ try{
+  if(roomState.phase==='briefing'){await saveGameState({...roomState,phase:'cards',round_reveals:{}});await ensureMyCharacter()}
+  else if(roomState.phase==='cards'){await saveGameState({...roomState,phase:'discussion'})}
+  else if(roomState.phase==='discussion'){await db.from('players').update({vote_for:null}).eq('room_code',roomCode);await saveGameState({...roomState,phase:'voting',voting_started_at:new Date().toISOString()});await refreshPlayers()}
+  else if(roomState.phase==='voting'){
+   const active=cachedPlayers.filter(p=>!p.is_eliminated),votes=active.filter(p=>p.vote_for);
+   if(votes.length<active.length){msg('Ещё не все активные игроки проголосовали.',true);return}
+   const tally={};votes.forEach(p=>tally[p.vote_for]=(tally[p.vote_for]||0)+1);
+   const max=Math.max(0,...Object.values(tally)),winners=Object.keys(tally).filter(id=>tally[id]===max&&max>0);
+   let result='Голоса разделились поровну. В этом раунде никто не исключён.';
+   if(winners.length===1){const loser=winners[0];await db.from('players').update({is_eliminated:true}).eq('id',loser);const person=active.find(p=>p.id===loser);result='По итогам голосования исключён игрок: '+(person?.name||'неизвестно')+'.'}
+   await refreshPlayers();const finalActive=cachedPlayers.filter(p=>!p.is_eliminated),capacity=Math.ceil(cachedPlayers.length/2);
+   await saveGameState({...roomState,phase:'results',tally,last_result:result,capacity});
+  }
+  else if(roomState.phase==='results'){
+   const active=cachedPlayers.filter(p=>!p.is_eliminated),capacity=Math.ceil(cachedPlayers.length/2);
+   await db.from('players').update({vote_for:null}).eq('room_code',roomCode);
+   if(active.length<=capacity){await refreshPlayers();await saveGameState({...roomState,phase:'final'});return}
+   await refreshPlayers();await saveGameState({...roomState,phase:'cards',round:(roomState.round||1)+1,round_reveals:{}});
+  }
+ }catch(e){msg('Ошибка: '+e.message,true)}
+}
+$('cancelReveal').onclick=()=>{$('revealConfirm').classList.add('hidden');pendingReveal=null};
+$('confirmReveal').onclick=async()=>{
+ if(!pendingReveal||!myPlayer)return;const chosen=pendingReveal;pendingReveal=null;$('confirmReveal').disabled=true;
+ try{const r=await db.rpc('reveal_6767_card',{p_code:roomCode,p_player_id:myPlayer.id,p_token:myToken,p_key:chosen.key});if(r.error)throw r.error;roomState=r.data;renderGame();$('revealConfirm').classList.add('hidden')}
+ catch(e){msg('Не удалось раскрыть карту: '+e.message,true)}
+ finally{$('confirmReveal').disabled=false}
+};
+$('startGame').onclick=startGame;$('gameAction').onclick=handleGameAction;
+const cfg=window.GAME_CONFIG||{};if(cfg.supabaseUrl&&cfg.supabaseAnonKey&&window.supabase)db=window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
+async function createRoom(){
+ if(!db){msg('Не удалось подключиться к базе данных.',true);return}
+ const name=$('hostName').value.trim();if(!name){msg('Введи своё имя.',true);return}setBusy(true);
+ try{let created=null,code='';for(let i=0;i<5;i++){code=randomCode();const t=token();const r=await db.rpc('create_6767_room',{p_code:code,p_name:name,p_token:t});if(!r.error){created=r.data;myToken=t;break}if(!String(r.error.message).toLowerCase().includes('duplicate'))throw r.error}if(!created)throw new Error('Не удалось подобрать код комнаты. Попробуй ещё раз.');
+  myPlayer=created;roomCode=code;saveSession();showLobby(code);$('roomNote').textContent='Отправь друзьям шестизначный код. Игроки появятся здесь автоматически.';await refreshPlayers();subscribe();msg('Комната создана.');
+ }catch(e){msg('Ошибка создания комнаты: '+e.message,true)}finally{setBusy(false)}
+}
+async function joinRoom(){
+ if(!db){msg('Не удалось подключиться к базе данных.',true);return}
+ const code=$('roomCode').value.trim(),name=$('playerName').value.trim();if(!/^\d{6}$/.test(code)||!name){msg('Введи шестизначный код и своё имя.',true);return}setBusy(true);
+ try{const t=token(),r=await db.rpc('join_6767_room',{p_code:code,p_name:name,p_token:t});if(r.error)throw r.error;myPlayer=r.data;myToken=t;roomCode=code;saveSession();showLobby(code);$('roomNote').textContent='Ты в комнате. Игроки будут обновляться автоматически.';await refreshPlayers();subscribe();msg('Ты подключился к комнате.')}
+ catch(e){msg(e.message,true)}finally{setBusy(false)}
+}
 $('create').onclick=createRoom;$('joinBtn').onclick=joinRoom;
-$('ready').onclick=async()=>{if(!db||!myPlayer)return;setBusy(true);try{isReady=!isReady;const {error}=await db.from('players').update({is_ready:isReady}).eq('id',myPlayer.id);if(error)throw error;await refreshPlayers()}catch(e){msg('Не удалось изменить готовность: '+e.message,true)}finally{setBusy(false)}};
+$('ready').onclick=async()=>{if(!db||!myPlayer)return;setBusy(true);try{const next=!isReady;const {error}=await db.from('players').update({is_ready:next}).eq('id',myPlayer.id);if(error)throw error;await refreshPlayers()}catch(e){msg('Не удалось изменить готовность: '+e.message,true)}finally{setBusy(false)}};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(roomCode);msg('Код скопирован.')}catch{msg('Код комнаты: '+roomCode)}};
-$('leave').onclick=async()=>{if(channel)await db.removeChannel(channel);if(db&&myPlayer)await db.from('players').delete().eq('id',myPlayer.id);location.reload()};
+$('leave').onclick=async()=>{try{if(channel)await db.removeChannel(channel);if(roomChannel)await db.removeChannel(roomChannel);if(db&&myPlayer)await db.from('players').delete().eq('id',myPlayer.id)}finally{localStorage.removeItem(SESSION_KEY);location.reload()}};
 $('roomCode').addEventListener('input',e=>e.target.value=e.target.value.replace(/\D/g,'').slice(0,6));
-if(!db){$('connection').textContent='Ожидает подключения базы';$('roomNote').textContent='Онлайн-комнаты включатся после настройки Supabase.'}
+async function restoreSession(){
+ try{const saved=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');if(!saved?.roomCode||!saved?.playerId||!saved?.token)return;
+  const r=await db.from('players').select('id,name,is_host,is_ready').eq('id',saved.playerId).eq('room_code',saved.roomCode).maybeSingle();if(r.error||!r.data){localStorage.removeItem(SESSION_KEY);return}
+  roomCode=saved.roomCode;myPlayer=r.data;myToken=saved.token;isReady=!!r.data.is_ready;showLobby(roomCode);$('roomNote').textContent='Ты вернулся в свою комнату.';await refreshPlayers();subscribe();
+ }catch(e){localStorage.removeItem(SESSION_KEY)}
+}
+if(!db){$('connection').textContent='Нет подключения к базе';$('roomNote').textContent='Проверь подключение к интернету и попробуй обновить страницу.'}else restoreSession();
 </script></body></html>
