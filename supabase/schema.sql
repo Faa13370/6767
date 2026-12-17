@@ -39,3 +39,26 @@ grant select, insert, update, delete on public.players to anon;
 
 -- Lobby membership changes are sent to connected phones in real time.
 alter publication supabase_realtime add table public.players;
+
+-- Limit a lobby to 16 participants, including its host.
+create or replace function public.enforce_room_player_limit()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+declare
+  player_count integer;
+begin
+  perform pg_advisory_xact_lock(hashtextextended(new.room_code, 0));
+  select count(*) into player_count from public.players where room_code = new.room_code;
+  if player_count >= 16 then
+    raise exception 'В комнате уже максимум 16 игроков.';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists players_limit_per_room on public.players;
+create trigger players_limit_per_room
+before insert on public.players
+for each row execute function public.enforce_room_player_limit();
