@@ -200,7 +200,7 @@ function renderGame(){
   const activePlayers=cachedPlayers.filter(p=>!p.is_eliminated),me=cachedPlayers.find(p=>p.id===myPlayer?.id);
   $('gameInfo').textContent='Выбери одного игрока для исключения. Проголосовало: '+activePlayers.filter(p=>p.vote_for).length+' из '+activePlayers.length+'.';
   if(me?.is_eliminated){const note=document.createElement('p');note.className='note';note.textContent='Ты уже исключён и больше не голосуешь.';$('gameCards').append(note)}
-  activePlayers.filter(p=>p.id!==myPlayer?.id&&!me?.is_eliminated).forEach(p=>{const b=document.createElement('button');b.className='secondary';b.textContent=(me?.vote_for===p.id?'✓ ':'')+'Голосовать за '+p.name;b.onclick=async()=>{b.disabled=true;const r=await db.from('players').update({vote_for:p.id}).eq('id',myPlayer.id);if(r.error)msg(r.error.message,true);else await refreshPlayers()};$('gameCards').append(b)});
+  activePlayers.filter(p=>p.id!==myPlayer?.id&&!me?.is_eliminated).forEach(p=>{const b=document.createElement('button');b.className='secondary';b.textContent=(me?.vote_for===p.id?'✓ ':'')+'Голосовать за '+p.name;b.onclick=async()=>{b.disabled=true;const r=await db.rpc('cast_6767_vote',{p_code:roomCode,p_player_id:myPlayer.id,p_token:myToken,p_target_id:p.id});if(r.error)msg(r.error.message,true);else await refreshPlayers()};$('gameCards').append(b)});
   $('gameAction').textContent='Подвести итоги';return;
  }
  if(phase==='results'){
@@ -210,14 +210,14 @@ function renderGame(){
   $('gameInfo').textContent='Места в убежище распределены. Партия завершена.';const heading=document.createElement('h3');heading.textContent='Остались в бункере';$('gameCards').append(heading);cachedPlayers.filter(p=>!p.is_eliminated).forEach(p=>{const el=document.createElement('div');el.className='player';el.textContent=p.name;$('gameCards').append(el)});const story=document.createElement('div');story.className='story';story.textContent='Дверь бункера закрывается. Оставшиеся участники начинают готовиться к долгой жизни под землёй. Их будущее теперь зависит от навыков, решений и доверия друг к другу.';$('gameCards').append(story);return;
  }
 }
-async function saveGameState(s){const r=await db.from('rooms').update({game_state:s}).eq('code',roomCode);if(r.error)throw r.error;roomState=s;renderGame()}
+async function saveGameState(s){const r=await db.rpc('save_6767_game_state',{p_code:roomCode,p_host_id:myPlayer.id,p_token:myToken,p_state:s});if(r.error)throw r.error;roomState=s;renderGame()}
 async function startGame(){
  if(!myPlayer?.is_host)return;if(cachedPlayers.length<2){msg('Для игры нужно хотя бы 2 игрока.',true);return}if(cachedPlayers.some(p=>!p.is_ready)){msg('Пока не все игроки готовы.',true);return}
  $('startGame').disabled=true;
  try{
   const cards={};cachedPlayers.forEach(p=>{cards[p.id]=makeCharacter()});
   const assigned=await db.rpc('assign_6767_characters',{p_code:roomCode,p_host_id:myPlayer.id,p_token:myToken,p_cards:cards});if(assigned.error)throw assigned.error;
-  myCharacter=cards[myPlayer.id];await db.from('players').update({is_eliminated:false,vote_for:null}).eq('room_code',roomCode);await refreshPlayers();
+  myCharacter=cards[myPlayer.id];await db.rpc('reset_6767_votes',{p_code:roomCode,p_host_id:myPlayer.id,p_token:myToken});await refreshPlayers();
   const scenarios=[
    {title:'Последняя эпидемия',story:'Осень началась обычно: дожди, пробки, очереди в магазинах. Первые сообщения о неизвестной инфекции приняли за сезонную болезнь. Через две недели города закрыли на карантин. Больницы перестали принимать новых пациентов, электричество подавалось с перебоями, а поставки продуктов прекратились. По радио сообщили, что вирус передаётся быстрее, чем ожидали, и безопасных районов почти не осталось.',hide:'Вы — случайно собравшаяся группа людей, которым удалось добраться до старого автономного убежища под научным комплексом. Вход герметично закрылся после аварийного сигнала. Внутри есть система фильтрации воздуха и запасы, но места рассчитаны не на всех. Вы решили укрыться здесь, потому что снаружи риск заражения слишком велик, а возвращаться некуда.',threat:'Внешняя связь нестабильна. Неизвестно, сколько продлится карантин и работает ли ещё система снабжения.'},
    {title:'Пепел над городом',story:'Мощная авария на нескольких энергетических объектах вызвала цепочку разрушений. Ветер разнёс радиоактивную пыль на сотни километров. Дороги забиты брошенными автомобилями, связь пропадает, а официальные убежища переполнены. На поверхности нельзя долго находиться без защиты.',hide:'Вы нашли вход в старый подземный комплекс гражданской обороны. Дверь удалось закрыть за несколько минут до того, как над районом прошёл заражённый ветер. Бункер может защитить от внешней среды, но его автономные системы требуют обслуживания, а мест меньше, чем людей.',threat:'Нужно сохранить фильтры, энергию и здоровье группы до тех пор, пока поверхность не станет безопасной.'},
@@ -233,20 +233,11 @@ async function handleGameAction(){
  try{
   if(roomState.phase==='briefing'){await saveGameState({...roomState,phase:'cards',round_reveals:{}});await ensureMyCharacter()}
   else if(roomState.phase==='cards'){await saveGameState({...roomState,phase:'discussion'})}
-  else if(roomState.phase==='discussion'){await db.from('players').update({vote_for:null}).eq('room_code',roomCode);await saveGameState({...roomState,phase:'voting',voting_started_at:new Date().toISOString()});await refreshPlayers()}
-  else if(roomState.phase==='voting'){
-   const active=cachedPlayers.filter(p=>!p.is_eliminated),votes=active.filter(p=>p.vote_for);
-   if(votes.length<active.length){msg('Ещё не все активные игроки проголосовали.',true);return}
-   const tally={};votes.forEach(p=>tally[p.vote_for]=(tally[p.vote_for]||0)+1);
-   const max=Math.max(0,...Object.values(tally)),winners=Object.keys(tally).filter(id=>tally[id]===max&&max>0);
-   let result='Голоса разделились поровну. В этом раунде никто не исключён.';
-   if(winners.length===1){const loser=winners[0];await db.from('players').update({is_eliminated:true}).eq('id',loser);const person=active.find(p=>p.id===loser);result='По итогам голосования исключён игрок: '+(person?.name||'неизвестно')+'.'}
-   await refreshPlayers();const finalActive=cachedPlayers.filter(p=>!p.is_eliminated),capacity=Math.ceil(cachedPlayers.length/2);
-   await saveGameState({...roomState,phase:'results',tally,last_result:result,capacity});
-  }
+  else if(roomState.phase==='discussion'){const r=await db.rpc('reset_6767_votes',{p_code:roomCode,p_host_id:myPlayer.id,p_token:myToken});if(r.error)throw r.error;await saveGameState({...roomState,phase:'voting',voting_started_at:new Date().toISOString()});await refreshPlayers()}
+  else if(roomState.phase==='voting'){const r=await db.rpc('resolve_6767_vote',{p_code:roomCode,p_host_id:myPlayer.id,p_token:myToken});if(r.error)throw r.error;roomState=r.data;await refreshPlayers();renderGame()}
   else if(roomState.phase==='results'){
    const active=cachedPlayers.filter(p=>!p.is_eliminated),capacity=Math.ceil(cachedPlayers.length/2);
-   await db.from('players').update({vote_for:null}).eq('room_code',roomCode);
+   const reset=await db.rpc('reset_6767_votes',{p_code:roomCode,p_host_id:myPlayer.id,p_token:myToken});if(reset.error)throw reset.error;
    if(active.length<=capacity){await refreshPlayers();await saveGameState({...roomState,phase:'final'});return}
    await refreshPlayers();await saveGameState({...roomState,phase:'cards',round:(roomState.round||1)+1,round_reveals:{}});
   }
@@ -275,9 +266,9 @@ async function joinRoom(){
  catch(e){msg(e.message,true)}finally{setBusy(false)}
 }
 $('create').onclick=createRoom;$('joinBtn').onclick=joinRoom;
-$('ready').onclick=async()=>{if(!db||!myPlayer)return;setBusy(true);try{const next=!isReady;const {error}=await db.from('players').update({is_ready:next}).eq('id',myPlayer.id);if(error)throw error;await refreshPlayers()}catch(e){msg('Не удалось изменить готовность: '+e.message,true)}finally{setBusy(false)}};
+$('ready').onclick=async()=>{if(!db||!myPlayer)return;setBusy(true);try{const next=!isReady;const r=await db.rpc('set_6767_ready',{p_player_id:myPlayer.id,p_token:myToken,p_ready:next});if(r.error)throw r.error;await refreshPlayers()}catch(e){msg('Не удалось изменить готовность: '+e.message,true)}finally{setBusy(false)}};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(roomCode);msg('Код скопирован.')}catch{msg('Код комнаты: '+roomCode)}};
-$('leave').onclick=async()=>{try{if(channel)await db.removeChannel(channel);if(roomChannel)await db.removeChannel(roomChannel);if(db&&myPlayer)await db.from('players').delete().eq('id',myPlayer.id)}finally{localStorage.removeItem(SESSION_KEY);location.reload()}};
+$('leave').onclick=async()=>{try{if(channel)await db.removeChannel(channel);if(roomChannel)await db.removeChannel(roomChannel);if(db&&myPlayer)await db.rpc('leave_6767_room',{p_player_id:myPlayer.id,p_token:myToken})}finally{localStorage.removeItem(SESSION_KEY);location.reload()}};
 $('roomCode').addEventListener('input',e=>e.target.value=e.target.value.replace(/\D/g,'').slice(0,6));
 async function restoreSession(){
  try{const saved=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');if(!saved?.roomCode||!saved?.playerId||!saved?.token)return;
