@@ -165,6 +165,15 @@ async function ensureMyCharacter(){
 function renderGame(){
  const phase=roomState.phase||'lobby';if(phase==='lobby'){$('game').classList.add('hidden');$('lobby').classList.remove('hidden');return}
  showGame();$('gameCards').replaceChildren();
+ if(!myCharacter){ensureMyCharacter()}
+ const personal=document.createElement('section');personal.className='other-card';personal.style.cssText='margin-bottom:16px;border:1px solid #b58b50;background:#18231b;padding:14px;border-radius:12px';
+ const personalTitle=document.createElement('h3');personalTitle.textContent='ТВОИ ЛИЧНЫЕ КАРТЫ';personalTitle.style.cssText='margin:0 0 10px;color:#e5c27d';personal.append(personalTitle);
+ if(myCharacter){
+  Object.entries(labels).forEach(([key,label])=>{const line=document.createElement('div');line.style.cssText='display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #354238';const name=document.createElement('b');name.textContent=label;const value=document.createElement('span');value.textContent=key==='age'?myCharacter[key]+' лет':String(myCharacter[key]??'—');value.style.textAlign='right';line.append(name,value);personal.append(line)});
+ }else{
+  const wait=document.createElement('p');wait.className='note';wait.textContent=characterLoading?'Загружаем твои карты…':'Подключаем личные карты…';personal.append(wait);
+ }
+ $('gameCards').append(personal);
  const titles={briefing:'История катастрофы',cards:'Личные карты и раскрытие',discussion:'Обсуждение',voting:'Голосование',results:'Результаты голосования',final:'Выжившие'};
  $('phasePill').textContent={briefing:'Вводная',cards:'Раунд '+(roomState.round||1),discussion:'Обсуждение',voting:'Голосование',results:'Итоги',final:'Финал'}[phase]||'Игра';
  $('gameTitle').textContent=titles[phase]||'Игра';
