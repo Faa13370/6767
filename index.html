@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101116">
+<title>6767 — Последний бункер</title>
+<style>
+:root{color-scheme:dark;--bg:#101116;--panel:#1b1d26;--muted:#a5a8b5;--accent:#a7f36b;--line:#343744}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#25283a 0,#101116 55%);color:#f5f5f7;font:16px system-ui,-apple-system,Segoe UI,sans-serif}
+main{width:min(100% - 32px,560px);margin:0 auto;padding:52px 0 40px}.brand{font-size:13px;letter-spacing:.22em;color:var(--accent);font-weight:800}.hero{margin:18px 0 28px}.hero h1{font-size:clamp(54px,15vw,82px);line-height:.95;margin:0;letter-spacing:-.07em}.hero p{color:var(--muted);font-size:18px;margin:12px 0 0}.panel{background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:22px;margin:18px 0;box-shadow:0 18px 50px #0003}.panel h2{font-size:20px;margin:0 0 16px}.field{display:block;width:100%;padding:15px 16px;margin:10px 0;background:#11131a;border:1px solid #414555;border-radius:13px;color:white;font:inherit;outline:none}.field:focus{border-color:var(--accent)}button{width:100%;padding:15px;border:0;border-radius:14px;background:var(--accent);color:#11150c;font:700 16px inherit;cursor:pointer;margin-top:8px}button.secondary{background:#303441;color:white;border:1px solid #4a4e5d}.note{font-size:13px;line-height:1.5;color:var(--muted)}.hidden{display:none}.code{font-size:32px;letter-spacing:.18em;font-weight:800;color:var(--accent);text-align:center;padding:12px}.player{padding:12px 14px;background:#11131a;border:1px solid var(--line);border-radius:12px;margin:8px 0;display:flex;justify-content:space-between}.status{color:var(--accent);font-size:13px}
+</style>
+</head>
+<body><main>
+<div class="brand">ИГРА ДЛЯ СВОЕЙ КОМПАНИИ</div>
+<header class="hero"><h1>6767</h1><p>Последний бункер</p></header>
+<section class="panel" id="start">
+<h2>Создать комнату</h2>
+<input class="field" id="hostName" maxlength="20" placeholder="Твоё имя">
+<button id="create">Создать комнату</button>
+<p class="note">Пока это ранняя версия интерфейса. Общая онлайн-комната и синхронизация между телефонами ещё не подключены.</p>
+</section>
+<section class="panel" id="join">
+<h2>Войти в комнату</h2>
+<input class="field" id="roomCode" maxlength="4" inputmode="numeric" placeholder="Код комнаты">
+<input class="field" id="playerName" maxlength="20" placeholder="Твоё имя">
+<button class="secondary" id="joinBtn">Войти</button>
+</section>
+<section class="panel hidden" id="lobby">
+<h2>Комната создана</h2><div class="code" id="code"></div>
+<div id="players"></div>
+<button class="secondary" id="copy">Скопировать код</button>
+<p class="note" id="roomNote">Это локальный макет: код комнаты пока не подключает другие устройства.</p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function makeCode(){return String(Math.floor(1000+Math.random()*9000))}
+function showRoom(name,code){$('start').classList.add('hidden');$('join').classList.add('hidden');$('lobby').classList.remove('hidden');$('code').textContent=code;$('players').innerHTML='';const p=document.createElement('div');p.className='player';p.innerHTML='<span></span><span class="status">Ведущий</span>';p.firstChild.textContent=name;$('players').append(p)}
+$('create').addEventListener('click',()=>{const name=$('hostName').value.trim();if(!name){$('hostName').focus();return}const code=makeCode();showRoom(name,code);try{localStorage.setItem('6767-room',JSON.stringify({name,code}))}catch{}});
+$('joinBtn').addEventListener('click',()=>{const code=$('roomCode').value.trim(),name=$('playerName').value.trim();if(code.length!==4||!name){alert('Введи четырёхзначный код и своё имя.');return}alert('Пока вход с другого устройства недоступен: онлайн-синхронизацию подключим следующим этапом.')});
+$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('code').textContent);$('copy').textContent='Код скопирован'}catch{$('copy').textContent='Код: '+$('code').textContent}});
+</script></body></html>
