@@ -138,7 +138,7 @@ async function refreshPlayers(){
  if(!db||!roomCode)return;
  const {data,error}=await db.from('players').select('id,name,is_host,is_ready,is_eliminated,vote_for,joined_at').eq('room_code',roomCode).order('joined_at');
  if(error){msg('Не удалось загрузить игроков: '+error.message,true);return}
- cachedPlayers=data||[];const me=cachedPlayers.find(p=>p.id===myPlayer?.id);if(me)isReady=me.is_ready;
+ cachedPlayers=data||[];const me=cachedPlayers.find(p=>p.id===myPlayer?.id);if(me){isReady=me.is_ready;myPlayer={...myPlayer,is_host:me.is_host,is_ready:me.is_ready}};
  renderPlayers(cachedPlayers);
 }
 function renderPlayers(rows){
