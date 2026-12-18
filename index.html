@@ -267,15 +267,35 @@ function renderGame(){
   const publicProfile=survivors.flatMap(p=>Object.entries(revealed[p.id]||{}).map(([k,v])=>String(k+' '+v))).join(' ').toLowerCase();
   const skills=skillPatterns.filter(c=>c.match.test(publicProfile));
   const healthRisks=survivors.reduce((n,p)=>{const h=String((revealed[p.id]||{}).health||'').toLowerCase();return n+(/нуждается|хроническ|лекарств/.test(h)?1:0)},0);
-  const score=Math.max(0,Math.min(10,2+Math.min(4,present.length)+Math.min(3,skills.length)-healthRisks));
-  const level=score>=7?'Относительно хорошие':score>=4?'Неопределённые':'Низкие';
+  const scenarioTitle=String((roomState.scenario||{}).title||'').toLowerCase();
+  const isWinter=/зима|холод/.test(scenarioTitle);
+  const isMachine=/машин|робот|техник/.test(scenarioTitle);
+  const isFallout=/пепел|радиац|авари/.test(scenarioTitle);
+  const hasFood=present.some(c=>c.name==='еда');
+  const hasWater=present.some(c=>c.name==='вода');
+  const hasMedicine=present.some(c=>c.name==='медицина')||skills.some(c=>c.name==='медицина');
+  const hasTechnical=skills.some(c=>c.name==='техника и ремонт')||present.some(c=>c.name==='ремонт и инструменты');
+  const hasHeat=present.some(c=>c.name==='энергия и тепло');
+  const hasProtection=/защит|респиратор|противогаз|фильтр|гермет|костюм/.test(allText);
+  const reasons=[];
+  if(!hasFood)reasons.push('нет подтверждённого запаса еды');
+  if(!hasWater)reasons.push('нет подтверждённого запаса питьевой воды');
+  if(!hasMedicine)reasons.push('нет медицинского запаса и не выявлен медицинский специалист');
+  if(isWinter&&!hasHeat)reasons.push('для сценария «Зима без конца» не найден источник тепла или энергии');
+  if(isMachine&&!hasTechnical)reasons.push('для сценария «Тишина машин» не найден специалист или набор для ремонта');
+  if(isFallout&&!hasProtection)reasons.push('для сценария «Пепел над городом» не найдено подтверждённое средство защиты от заражённой среды');
+  if(healthRisks>0&&!hasMedicine)reasons.push('у выживших есть проблемы со здоровьем, а медицинской поддержки нет');
+  const survived=reasons.length===0&&survivors.length>0;
   const report=document.createElement('div');report.className='story';
-  const verdict=document.createElement('h3');verdict.textContent=level+' шансы на выживание';report.append(verdict);
-  const scoreLine=document.createElement('p');scoreLine.textContent='Условная оценка команды: '+score+'/10. Это игровая аналитика, а не точный прогноз.';report.append(scoreLine);
-  const supplyLine=document.createElement('p');supplyLine.textContent='Обеспечение бункера: '+(present.length?present.map(c=>c.name).join(', '):'по описаниям припасов не удалось определить основные категории')+'.';report.append(supplyLine);
-  const skillLine=document.createElement('p');skillLine.textContent='Полезные навыки, которые удалось подтвердить открытыми картами: '+(skills.length?skills.map(c=>c.name).join(', '):'не выявлены')+'.';report.append(skillLine);
-  if(healthRisks){const risk=document.createElement('p');risk.textContent='Есть '+healthRisks+' открытая характеристика здоровья, требующая особого внимания.';report.append(risk)}
-  const caveat=document.createElement('p');caveat.textContent='Важно: анализ учитывает только раскрытые характеристики выживших и названия/описания припасов. Скрытые карты неизвестны, поэтому реальный потенциал команды может быть выше или ниже.';report.append(caveat);
+  const verdict=document.createElement('h3');verdict.textContent=survived?'ВЕРДИКТ: ВЫ ВЫЖИЛИ':'ВЕРДИКТ: ВЫ НЕ ВЫЖИЛИ';verdict.style.color=survived?'#a8e6a0':'#ff9b8f';report.append(verdict);
+  const outcome=document.createElement('p');outcome.textContent=survived?'По правилам расчёта этой игры группа закрывает основные потребности и справляется с угрозой сценария. Бункер признаётся пригодным для выживания.':'По правилам расчёта этой игры группа не закрыла все обязательные условия выживания. Даже если часть участников и ресурсов сохранилась, убежище не обеспечивает безопасное продолжение жизни.';report.append(outcome);
+  const rules=document.createElement('p');rules.textContent='Проверка обязательных условий: еда — '+(hasFood?'есть':'нет')+'; вода — '+(hasWater?'есть':'нет')+'; медицина — '+(hasMedicine?'есть':'нет')+'.';report.append(rules);
+  if(isWinter){const p=document.createElement('p');p.textContent='Тепло и энергия — '+(hasHeat?'обеспечены':'не обеспечены')+'.';report.append(p)}
+  if(isMachine){const p=document.createElement('p');p.textContent='Техническое обслуживание — '+(hasTechnical?'есть кому выполнять':'нет подтверждённых навыков или инструментов')+'.';report.append(p)}
+  if(isFallout){const p=document.createElement('p');p.textContent='Защита от внешней среды — '+(hasProtection?'обнаружена в припасах':'не обнаружена в припасах')+'.';report.append(p)}
+  if(reasons.length){const failTitle=document.createElement('b');failTitle.textContent='Причины провала:';report.append(failTitle);reasons.forEach(reason=>{const p=document.createElement('p');p.textContent='• '+reason;report.append(p)})}
+  else{const ok=document.createElement('p');ok.textContent='Все обязательные проверки пройдены. Команда признана способной выжить.';report.append(ok)}
+  const caveat=document.createElement('p');caveat.textContent='Это окончательный игровой вердикт по заранее заданным правилам, а не научный прогноз реального выживания.';report.append(caveat);
   $('gameCards').append(report);
   const story=document.createElement('div');story.className='story';story.textContent=survivors.length?'Дверь бункера закрывается за последними участниками. Теперь им предстоит распределить припасы, наладить быт и поддерживать системы убежища. Смогут ли они пережить катастрофу — зависит от того, как команда использует свои навыки и ограниченные ресурсы.':'Бункер опустел. Эта история закончилась, но мир снаружи всё ещё ждёт тех, кто сможет его пережить.';$('gameCards').append(story);
   return;
