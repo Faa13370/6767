@@ -230,7 +230,55 @@ function renderGame(){
   $('gameInfo').textContent=roomState.last_result||'Итоги голосования';const tally=roomState.tally||{};cachedPlayers.forEach(p=>{const el=document.createElement('div');el.className='player';el.textContent=p.name+' — '+(tally[p.id]||0)+' голосов'+(p.is_eliminated?' · исключён':'');$('gameCards').append(el)});$('gameAction').textContent='Следующий раунд';return;
  }
  if(phase==='final'){
-  $('gameInfo').textContent='Места в убежище распределены. Партия завершена.';const heading=document.createElement('h3');heading.textContent='Остались в бункере';$('gameCards').append(heading);cachedPlayers.filter(p=>!p.is_eliminated).forEach(p=>{const el=document.createElement('div');el.className='player';el.textContent=p.name;$('gameCards').append(el)});const story=document.createElement('div');story.className='story';story.textContent='Дверь бункера закрывается. Оставшиеся участники начинают готовиться к долгой жизни под землёй. Их будущее теперь зависит от навыков, решений и доверия друг к другу.';$('gameCards').append(story);return;
+  const survivors=cachedPlayers.filter(p=>!p.is_eliminated),revealed=roomState.revealed_cards||{},supplies=roomState.supplies||[];
+  $('gameInfo').textContent='Партия завершена. Ниже — итоговый состав убежища, оставшиеся припасы и оценка шансов группы.';
+  const heading=document.createElement('h3');heading.textContent='ИТОГОВЫЙ СОСТАВ БУНКЕРА';$('gameCards').append(heading);
+  const roster=document.createElement('div');roster.className='card';
+  const count=document.createElement('p');count.style.cssText='margin:0 0 12px;color:#e5c27d;font:700 14px system-ui';count.textContent='Выжили: '+survivors.length+' из '+cachedPlayers.length;roster.append(count);
+  survivors.forEach(p=>{
+   const item=document.createElement('div');item.className='other-card';const name=document.createElement('b');name.textContent=p.name;item.append(name);
+   const values=revealed[p.id]||{},lines=Object.entries(values);
+   if(lines.length){lines.forEach(([key,value])=>{const line=document.createElement('div');line.textContent=(labels[key]||key)+': '+(key==='age'?value+' лет':value);item.append(line)})}
+   else{const unknown=document.createElement('div');unknown.textContent='Игрок не раскрыл свои характеристики — его навыки не учтены в аналитике.';item.append(unknown)}
+   roster.append(item);
+  });
+  if(!survivors.length){const none=document.createElement('p');none.className='note';none.textContent='В бункере не осталось выживших.';roster.append(none)}
+  $('gameCards').append(roster);
+  const supplyTitle=document.createElement('h3');supplyTitle.textContent='ПРИПАСЫ, КОТОРЫЕ ОСТАЛИСЬ';$('gameCards').append(supplyTitle);
+  const supplyList=document.createElement('div');supplyList.className='supply-list';
+  supplies.forEach(x=>{const item=document.createElement('div');item.className='supply-item';const photo=document.createElement('div');photo.className='supply-photo';photo.innerHTML=x[2]||'';const caption=document.createElement('div');caption.className='supply-caption';const b=document.createElement('b');b.textContent=x[0];const d=document.createElement('div');d.textContent=x[1];caption.append(b,d);item.append(photo,caption);supplyList.append(item)});
+  if(!supplies.length){const empty=document.createElement('p');empty.className='note';empty.textContent='Сведения о припасах недоступны.';$('gameCards').append(empty)}else $('gameCards').append(supplyList);
+  const analysisTitle=document.createElement('h3');analysisTitle.textContent='АНАЛИЗ ШАНСОВ НА ВЫЖИВАНИЕ';$('gameCards').append(analysisTitle);
+  const allText=supplies.map(x=>String(x[0]+' '+x[1])).join(' ').toLowerCase();
+  const categories=[
+   {name:'еда',match:/еда|пищ|консерв|туш[её]н|круп|продукт|запас еды/},
+   {name:'вода',match:/вод|фильтр|очист|ёмкост|цистерн/},
+   {name:'медицина',match:/аптеч|медицин|лекар|бинт|антисептик/},
+   {name:'энергия и тепло',match:/генератор|топлив|батар|энерг|аккумулятор|обогрев/},
+   {name:'ремонт и инструменты',match:/инструмент|ремонт|запчаст|оборудован|набор мастера/}
+  ];
+  const present=categories.filter(c=>c.match.test(allText));
+  const skillPatterns=[
+   {name:'медицина',match:/врач|медицин|фельдшер|ветеринар|первая помощь/},
+   {name:'техника и ремонт',match:/инженер|электрик|механик|строител|программист|ремонт|техническ/},
+   {name:'еда и хозяйство',match:/повар|фермер|садовод|готовк|кулинар/},
+   {name:'организация и обучение',match:/учител|лидер|руковод|быстро учится|спасател/}
+  ];
+  const publicProfile=survivors.flatMap(p=>Object.entries(revealed[p.id]||{}).map(([k,v])=>String(k+' '+v))).join(' ').toLowerCase();
+  const skills=skillPatterns.filter(c=>c.match.test(publicProfile));
+  const healthRisks=survivors.reduce((n,p)=>{const h=String((revealed[p.id]||{}).health||'').toLowerCase();return n+(/нуждается|хроническ|лекарств/.test(h)?1:0)},0);
+  const score=Math.max(0,Math.min(10,2+Math.min(4,present.length)+Math.min(3,skills.length)-healthRisks));
+  const level=score>=7?'Относительно хорошие':score>=4?'Неопределённые':'Низкие';
+  const report=document.createElement('div');report.className='story';
+  const verdict=document.createElement('h3');verdict.textContent=level+' шансы на выживание';report.append(verdict);
+  const scoreLine=document.createElement('p');scoreLine.textContent='Условная оценка команды: '+score+'/10. Это игровая аналитика, а не точный прогноз.';report.append(scoreLine);
+  const supplyLine=document.createElement('p');supplyLine.textContent='Обеспечение бункера: '+(present.length?present.map(c=>c.name).join(', '):'по описаниям припасов не удалось определить основные категории')+'.';report.append(supplyLine);
+  const skillLine=document.createElement('p');skillLine.textContent='Полезные навыки, которые удалось подтвердить открытыми картами: '+(skills.length?skills.map(c=>c.name).join(', '):'не выявлены')+'.';report.append(skillLine);
+  if(healthRisks){const risk=document.createElement('p');risk.textContent='Есть '+healthRisks+' открытая характеристика здоровья, требующая особого внимания.';report.append(risk)}
+  const caveat=document.createElement('p');caveat.textContent='Важно: анализ учитывает только раскрытые характеристики выживших и названия/описания припасов. Скрытые карты неизвестны, поэтому реальный потенциал команды может быть выше или ниже.';report.append(caveat);
+  $('gameCards').append(report);
+  const story=document.createElement('div');story.className='story';story.textContent=survivors.length?'Дверь бункера закрывается за последними участниками. Теперь им предстоит распределить припасы, наладить быт и поддерживать системы убежища. Смогут ли они пережить катастрофу — зависит от того, как команда использует свои навыки и ограниченные ресурсы.':'Бункер опустел. Эта история закончилась, но мир снаружи всё ещё ждёт тех, кто сможет его пережить.';$('gameCards').append(story);
+  return;
  }
 }
 async function saveGameState(s){const r=await db.rpc('save_6767_game_state',{p_code:roomCode,p_host_id:myPlayer.id,p_token:myToken,p_state:s});if(r.error)throw r.error;roomState=s;renderGame()}
