@@ -109,7 +109,7 @@ button.secondary{border:1px solid #59675b;background:linear-gradient(180deg,#303
 <div class="brand">ИГРА ДЛЯ СВОЕЙ КОМПАНИИ</div><header class="hero"><h1>6767</h1><p>Последний бункер</p></header>
 <section class="panel" id="start">
 <h2>Создать комнату</h2><input class="field" id="hostName" maxlength="20" autocomplete="nickname" placeholder="Твоё имя">
-<button id="create">Создать комнату</button><p class="note">Комнаты доступны по общему шестизначному коду. Регистрация не нужна.</p>
+<button id="create">Создать комнату</button><button class="secondary" id="soloTest">Быстрый тест с ботами</button><p class="note">Тест создаст отдельную комнату с тремя тестовыми игроками. Друзьям этот режим не нужен.</p><p class="note">Комнаты доступны по общему шестизначному коду. Регистрация не нужна.</p>
 </section>
 <section class="panel" id="join">
 <h2>Войти в комнату</h2><input class="field" id="roomCode" maxlength="6" inputmode="numeric" placeholder="Шестизначный код">
@@ -312,6 +312,25 @@ $('chatForm').addEventListener('submit',async e=>{e.preventDefault();const input
 
 $('startGame').onclick=startGame;$('gameAction').onclick=handleGameAction;
 const cfg=window.GAME_CONFIG||{};if(cfg.supabaseUrl&&cfg.supabaseAnonKey&&window.supabase)db=window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
+async function createSoloTest(){
+ if(!db){msg('Не удалось подключиться к базе данных.',true);return}
+ const name=$('hostName').value.trim()||'Тестовый игрок';$('hostName').value=name;setBusy(true);$('soloTest').disabled=true;
+ try{
+  let created=null,code='';
+  for(let i=0;i<5;i++){code=randomCode();const t=token();const r=await db.rpc('create_6767_room',{p_code:code,p_name:name,p_token:t});if(!r.error){created=r.data;myToken=t;break}if(!String(r.error.message).toLowerCase().includes('duplicate'))throw r.error}
+  if(!created)throw new Error('Не удалось создать тестовую комнату. Попробуй ещё раз.');
+  myPlayer=created;roomCode=code;saveSession();showLobby(code);$('roomNote').textContent='Тестовый режим: три дополнительных участника созданы автоматически.';
+  const hostReady=await db.rpc('set_6767_ready',{p_player_id:myPlayer.id,p_token:myToken,p_ready:true});if(hostReady.error)throw hostReady.error;
+  for(let n=1;n<=3;n++){
+   const botToken=token(),joined=await db.rpc('join_6767_room',{p_code:code,p_name:'Тестовый игрок '+n,p_token:botToken});
+   if(joined.error)throw joined.error;
+   const ready=await db.rpc('set_6767_ready',{p_player_id:joined.data.id,p_token:botToken,p_ready:true});
+   if(ready.error)throw ready.error;
+  }
+  await refreshPlayers();subscribe();msg('Тестовая комната готова. Все три тестовых игрока отмечены готовыми.');
+  await startGame();
+ }catch(e){msg('Не удалось запустить тест: '+e.message,true)}finally{setBusy(false);$('soloTest').disabled=false}
+}
 async function createRoom(){
  if(!db){msg('Не удалось подключиться к базе данных.',true);return}
  const name=$('hostName').value.trim();if(!name){msg('Введи своё имя.',true);return}setBusy(true);
@@ -325,7 +344,7 @@ async function joinRoom(){
  try{const t=token(),r=await db.rpc('join_6767_room',{p_code:code,p_name:name,p_token:t});if(r.error)throw r.error;myPlayer=r.data;myToken=t;roomCode=code;saveSession();showLobby(code);$('roomNote').textContent='Ты в комнате. Игроки будут обновляться автоматически.';await refreshPlayers();subscribe();msg('Ты подключился к комнате.')}
  catch(e){msg(e.message,true)}finally{setBusy(false)}
 }
-$('create').onclick=createRoom;$('joinBtn').onclick=joinRoom;
+$('create').onclick=createRoom;$('joinBtn').onclick=joinRoom;$('soloTest').onclick=createSoloTest;
 $('ready').onclick=async()=>{if(!db||!myPlayer)return;setBusy(true);try{const next=!isReady;const r=await db.rpc('set_6767_ready',{p_player_id:myPlayer.id,p_token:myToken,p_ready:next});if(r.error)throw r.error;await refreshPlayers()}catch(e){msg('Не удалось изменить готовность: '+e.message,true)}finally{setBusy(false)}};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(roomCode);msg('Код скопирован.')}catch{msg('Код комнаты: '+roomCode)}};
 function openLeaveConfirm(){$('leaveConfirm').classList.remove('hidden')}
