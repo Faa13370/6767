@@ -126,6 +126,7 @@ const $=id=>document.getElementById(id);
 
 let db=null,roomCode=null,myPlayer=null,myToken=null,channel=null,roomChannel=null,isReady=false;
 let cachedPlayers=[],roomState={phase:'lobby',round:1},pendingReveal=null,myCharacter=null,characterLoading=false,chatTimer=null,lastChatSignature='';
+let testBots=[],testBotVotedRound=null;
 const SESSION_KEY='6767_current_session';
 const labels={profession:'Профессия',age:'Возраст',health:'Здоровье',hobby:'Хобби',baggage:'Багаж',phobia:'Фобия',trait:'Особенность',secret:'Секретный факт'};
 const pools={profession:['Врач','Инженер-электрик','Повар','Учитель','Программист','Механик','Спасатель','Фермер','Ветеринар','Строитель'],hobby:['Рыбалка','Шахматы','Садоводство','Ремонт техники','Готовка','Туризм','Рисование','Спорт'],health:['Отличное','Хорошее','Есть хроническое заболевание','Нуждается в лекарствах'],baggage:['Аптечка','Набор инструментов','Запас еды на неделю','Фильтр для воды','Радиоприёмник'],phobia:['Высота','Темнота','Замкнутое пространство','Насекомые','Вода'],trait:['Спокойный и рассудительный','Лидерские качества','Быстро учится','Хорошо ладит с людьми'],secret:['Знает основы первой помощи','Скрывает важный навык выживания','Умеет чинить сложные механизмы']};
@@ -219,7 +220,7 @@ function renderGame(){
  }
  if(phase==='voting'){
   const activePlayers=cachedPlayers.filter(p=>!p.is_eliminated),me=cachedPlayers.find(p=>p.id===myPlayer?.id);
-  $('gameInfo').textContent='Выбери игрока для исключения или пропусти голосование. Проголосовало: '+activePlayers.filter(p=>p.vote_for||p.vote_skipped).length+' из '+activePlayers.length+'.';
+  $('gameInfo').textContent='Выбери игрока для исключения или пропусти голосование. Проголосовало: '+activePlayers.filter(p=>p.vote_for||p.vote_skipped).length+' из '+activePlayers.length+'.'+(testBots.length?' Тестовые игроки голосуют автоматически.':'' );
   if(me?.is_eliminated){const note=document.createElement('p');note.className='note';note.textContent='Ты уже исключён и больше не голосуешь.';$('gameCards').append(note)}
   activePlayers.filter(p=>p.id!==myPlayer?.id&&!me?.is_eliminated).forEach(p=>{const b=document.createElement('button');b.className='secondary';b.textContent=(me?.vote_for===p.id?'✓ ':'')+'Голосовать за '+p.name;b.onclick=async()=>{b.disabled=true;const r=await db.rpc('cast_6767_vote',{p_code:roomCode,p_player_id:myPlayer.id,p_token:myToken,p_target_id:p.id});if(r.error)msg(r.error.message,true);else await refreshPlayers()};$('gameCards').append(b)});
   if(!me?.is_eliminated){const skip=document.createElement('button');skip.className='secondary';skip.textContent=me?.vote_skipped?'✓ Ты пропустил голосование':'Пропустить голосование';skip.onclick=async()=>{skip.disabled=true;const r=await db.rpc('cast_6767_vote',{p_code:roomCode,p_player_id:myPlayer.id,p_token:myToken,p_target_id:null});if(r.error)msg(r.error.message,true);else await refreshPlayers()};$('gameCards').append(skip)}
@@ -250,12 +251,19 @@ async function startGame(){
   await saveGameState({phase:'briefing',round:1,scenario,supplies,revealed_cards:{},round_reveals:{},started_at:new Date().toISOString()});msg('Игра началась! Изучите обстановку и запасы бункера.');
  }catch(e){msg('Ошибка запуска: '+e.message,true)}finally{$('startGame').disabled=false}
 }
+async function runTestBotVotes(){
+ if(!testBots.length||roomState.phase!=='voting')return;
+ const round=roomState.round||1;if(testBotVotedRound===round)return;testBotVotedRound=round;
+ await refreshPlayers();const active=cachedPlayers.filter(p=>!p.is_eliminated);
+ for(const bot of testBots){const current=active.find(p=>p.id===bot.id);if(!current||current.vote_for||current.vote_skipped)continue;const targets=active.filter(p=>p.id!==bot.id);if(!targets.length)continue;const target=pick(targets);const vote=await db.rpc('cast_6767_vote',{p_code:roomCode,p_player_id:bot.id,p_token:bot.token,p_target_id:target.id});if(vote.error)msg('Ошибка голоса тестового игрока: '+vote.error.message,true)}
+ await refreshPlayers();
+}
 async function handleGameAction(){
  if(!myPlayer?.is_host)return;
  try{
   if(roomState.phase==='briefing'){await saveGameState({...roomState,phase:'cards',round_reveals:{}});await ensureMyCharacter()}
   else if(roomState.phase==='cards'){await saveGameState({...roomState,phase:'discussion'})}
-  else if(roomState.phase==='discussion'){const r=await db.rpc('reset_6767_votes',{p_code:roomCode,p_host_id:myPlayer.id,p_token:myToken});if(r.error)throw r.error;await saveGameState({...roomState,phase:'voting',voting_started_at:new Date().toISOString()});await refreshPlayers()}
+  else if(roomState.phase==='discussion'){const r=await db.rpc('reset_6767_votes',{p_code:roomCode,p_host_id:myPlayer.id,p_token:myToken});if(r.error)throw r.error;testBotVotedRound=null;await saveGameState({...roomState,phase:'voting',voting_started_at:new Date().toISOString()});await refreshPlayers();await runTestBotVotes()}
   else if(roomState.phase==='voting'){const r=await db.rpc('resolve_6767_vote',{p_code:roomCode,p_host_id:myPlayer.id,p_token:myToken});if(r.error)throw r.error;roomState=r.data;await refreshPlayers();renderGame()}
   else if(roomState.phase==='results'){
    const active=cachedPlayers.filter(p=>!p.is_eliminated),capacity=Math.ceil(cachedPlayers.length/2);
@@ -328,9 +336,11 @@ async function createSoloTest(){
   if(!created)throw new Error('Не удалось создать тестовую комнату. Попробуй ещё раз.');
   myPlayer=created;roomCode=code;saveSession();showLobby(code);$('roomNote').textContent='Тестовый режим: три дополнительных участника созданы автоматически.';
   const hostReady=await db.rpc('set_6767_ready',{p_player_id:myPlayer.id,p_token:myToken,p_ready:true});if(hostReady.error)throw hostReady.error;
+  testBots=[];testBotVotedRound=null;
   for(let n=1;n<=3;n++){
    const botToken=token(),joined=await db.rpc('join_6767_room',{p_code:code,p_name:'Тестовый игрок '+n,p_token:botToken});
    if(joined.error)throw joined.error;
+   testBots.push({id:joined.data.id,token:botToken});
    const ready=await db.rpc('set_6767_ready',{p_player_id:joined.data.id,p_token:botToken,p_ready:true});
    if(ready.error)throw ready.error;
   }
